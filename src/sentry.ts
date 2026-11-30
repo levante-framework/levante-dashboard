@@ -91,7 +91,15 @@ export function initSentry(app: App) {
     tracePropagationTargets,
     replaysSessionSampleRate: 0,
     replaysOnErrorSampleRate: 0,
-    ignoreErrors: [/Failed to read a named property '__v_isRef' from 'Window'/],
+    ignoreErrors: [
+      /Failed to read a named property '__v_isRef' from 'Window'/,
+      // Safari rejects AudioContext.resume() while clips preload, before any tap;
+      // jsPsych drops that promise, so it only ever surfaces as unhandled-rejection
+      // noise. A resume that fails on Continue is reported separately as "Audio
+      // context did not start", so ignoring this message does not hide real
+      // failures. Matches a WebKit string.
+      /Failed to start the audio device/i,
+    ],
     beforeSend(event) {
       if (isCrossOriginVueRefSecurityError(event)) {
         return null;
