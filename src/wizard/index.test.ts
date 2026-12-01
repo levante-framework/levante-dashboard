@@ -1,5 +1,8 @@
+import { mount } from '@vue/test-utils';
 import type { Driver, DriveStep } from 'driver.js';
 import { createPinia, setActivePinia } from 'pinia';
+import PrimeVue from 'primevue/config';
+import PvSelect from 'primevue/select';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerWizardNextClick, runWizard } from './index';
 
@@ -15,14 +18,25 @@ const englishOption = 'English (North America)';
 const previousStep: DriveStep = { element: '[data-wizard="download-template"]', popover: { title: 'Download' } };
 
 const cleanups: Array<() => void> = [];
+const drivers: Array<ReturnType<typeof createDriver>> = [];
 
 function createDriver() {
-  return {
+  const driver = {
     setConfig: vi.fn(),
     drive: vi.fn(),
     refresh: vi.fn(),
     moveNext: vi.fn(),
   };
+  drivers.push(driver);
+  return driver;
+}
+
+// Ends each tour the test started, so tasks the wizard remembers adding don't leak into the next test.
+function endTours() {
+  for (const driver of drivers.splice(0)) {
+    const config = driver.setConfig.mock.calls[0]?.[0] as { onDestroyed?: () => void } | undefined;
+    config?.onDestroyed?.();
+  }
 }
 
 type TestDriver = ReturnType<typeof createDriver>;
@@ -89,6 +103,7 @@ describe('wizard steps', () => {
   });
 
   afterEach(() => {
+    endTours();
     for (const cleanup of cleanups) cleanup();
     cleanups.length = 0;
     document.body.replaceChildren();
@@ -196,7 +211,8 @@ describe('wizard steps', () => {
       vi.useFakeTimers();
       const { dropdown, option } = taskLanguageDropdown();
       const openClick = vi.spyOn(dropdown, 'click');
-      const optionClick = vi.spyOn(option, 'click');
+      const optionClick = vi.fn();
+      option.addEventListener('mousedown', optionClick);
       const driver = createDriver();
 
       const done = pressNext(driver, selectedTasks);
@@ -226,7 +242,8 @@ describe('wizard steps', () => {
       const { dropdown, option } = taskLanguageDropdown();
       option.textContent = 'Spanish';
       const openClick = vi.spyOn(dropdown, 'click');
-      const optionClick = vi.spyOn(option, 'click');
+      const optionClick = vi.fn();
+      option.addEventListener('mousedown', optionClick);
       const driver = createDriver();
 
       const done = pressNext(driver, selectedTasks);
@@ -236,6 +253,30 @@ describe('wizard steps', () => {
       expect(openClick).toHaveBeenCalledOnce();
       expect(optionClick).not.toHaveBeenCalled();
       expect(driver.moveNext).toHaveBeenCalledOnce();
+    });
+
+    it('selects the option in a real PrimeVue Select', async () => {
+      const wrapper = mount(PvSelect, {
+        attachTo: document.body,
+        global: { plugins: [PrimeVue] },
+        props: {
+          modelValue: null,
+          options: [
+            { name: englishOption, value: 'en-US' },
+            { name: 'Spanish (Colombia)', value: 'es-CO' },
+          ],
+          optionLabel: 'name',
+          optionValue: 'value',
+          'data-wizard': 'task-language',
+        },
+      });
+      const driver = createDriver();
+
+      await pressNext(driver, selectedTasks);
+
+      expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['en-US']);
+      expect(driver.moveNext).toHaveBeenCalledOnce();
+      wrapper.unmount();
     });
 
     it('calls the first step registered Next handler after picking the option', async () => {
@@ -251,6 +292,201 @@ describe('wizard steps', () => {
 
       expect(registered).toHaveBeenCalledOnce();
       expect(driver.moveNext).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('addTasks and clearAddedTasks', () => {
+    const addTasksStep: DriveStep = {
+      element: '[data-wizard="selected-tasks"]',
+      data: { addTasks: ['Instructions', 'Math'] },
+      popover: { title: 'Add tasks' },
+    };
+    const reorderStep: DriveStep = {
+      element: '[data-wizard="task-controls"]',
+      data: { clearAddedTasks: true },
+      popover: { title: 'Reorder and remove' },
+    };
+    const afterStep: DriveStep = {
+      element: '[data-wizard="assignment-sequential-option"]',
+      popover: { title: 'Next' },
+    };
+
+    // A picker with one "select" chevron per task, and a Selected Tasks panel that receives the cards.
+    function taskPicker(names: Array<string>) {
+      const picker = document.createElement('div');
+      picker.setAttribute('data-wizard', 'task-picker');
+      const selected = document.createElement('div');
+      selected.setAttribute('data-wizard', 'selected-tasks');
+      const addCard = (name: string) => {
+        const card = document.createElement('div');
+        card.className = 'variant-card';
+        const label = document.createElement('span');
+        label.className = 'font-bold';
+        label.textContent = name;
+        const remove = document.createElement('button');
+        remove.className = 'variant-card-control--close';
+        remove.addEventListener('click', () => card.remove());
+        card.append(label, remove);
+        selected.append(card);
+      };
+      for (const name of names) {
+        const group = document.createElement('div');
+        group.className = 'task-section-group';
+        const title = document.createElement('div');
+        title.className = 'task-section-task-name';
+        title.textContent = ` ${name} `;
+        const chevron = document.createElement('button');
+        chevron.setAttribute('data-cy', 'selected-variant');
+        chevron.addEventListener('click', () => addCard(name));
+        group.append(title, chevron);
+        picker.append(group);
+      }
+      picker.append(selected);
+      document.body.append(picker);
+      return {
+        addCard,
+        selectedNames: () => Array.from(selected.querySelectorAll('.font-bold')).map((el) => el.textContent),
+      };
+    }
+
+    it('adds each named task on Next from the step before, then advances', async () => {
+      vi.useFakeTimers();
+      const { selectedNames } = taskPicker(['Instructions', 'Math', 'Memory']);
+      const driver = createDriver();
+
+      const done = pressNext(driver, addTasksStep);
+
+      expect(selectedNames()).toEqual(['Instructions', 'Math']);
+      expect(driver.moveNext).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(300);
+      await done;
+      expect(driver.moveNext).toHaveBeenCalledOnce();
+    });
+
+    it('advances without waiting when a task is not in the picker', async () => {
+      const { selectedNames } = taskPicker([]);
+      const driver = createDriver();
+
+      await pressNext(driver, addTasksStep);
+
+      expect(selectedNames()).toEqual([]);
+      expect(driver.moveNext).toHaveBeenCalledOnce();
+    });
+
+    it('removes the added tasks on Next from the step that declares clearAddedTasks', async () => {
+      vi.useFakeTimers();
+      const { selectedNames } = taskPicker(['Instructions', 'Math']);
+      const driver = createDriver();
+      const added = pressNext(driver, addTasksStep);
+      await vi.advanceTimersByTimeAsync(300);
+      await added;
+
+      const reorderDriver = createDriver();
+      run(reorderDriver, [previousStep, addTasksStep, reorderStep, afterStep]);
+      const reorder = stepAt(reorderDriver, 2);
+      const cleared = Promise.resolve(reorder.popover?.onNextClick?.(undefined, reorder, optsFor(reorderDriver)));
+
+      expect(selectedNames()).toEqual([]);
+      expect(reorderDriver.moveNext).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(300);
+      await cleared;
+      expect(reorderDriver.moveNext).toHaveBeenCalledOnce();
+    });
+
+    it('leaves tasks the user already selected, when adding and when clearing', async () => {
+      vi.useFakeTimers();
+      const { addCard, selectedNames } = taskPicker(['Instructions', 'Math']);
+      addCard('Math');
+      const driver = createDriver();
+      const added = pressNext(driver, addTasksStep);
+      await vi.advanceTimersByTimeAsync(300);
+      await added;
+      expect(selectedNames()).toEqual(['Math', 'Instructions']);
+
+      const reorderDriver = createDriver();
+      run(reorderDriver, [previousStep, addTasksStep, reorderStep, afterStep]);
+      const reorder = stepAt(reorderDriver, 2);
+      const cleared = Promise.resolve(reorder.popover?.onNextClick?.(undefined, reorder, optsFor(reorderDriver)));
+      await vi.advanceTimersByTimeAsync(300);
+      await cleared;
+
+      expect(selectedNames()).toEqual(['Math']);
+    });
+
+    it('removes the added tasks when the tour ends', async () => {
+      vi.useFakeTimers();
+      const { selectedNames } = taskPicker(['Instructions', 'Math']);
+      const driver = createDriver();
+      const added = pressNext(driver, addTasksStep);
+      await vi.advanceTimersByTimeAsync(300);
+      await added;
+      expect(selectedNames()).toEqual(['Instructions', 'Math']);
+
+      const config = driver.setConfig.mock.calls[0]?.[0] as { onDestroyed: () => void };
+      config.onDestroyed();
+
+      expect(selectedNames()).toEqual([]);
+      expect(localStorage.getItem('levanteTourDismissed')).toBe('true');
+    });
+  });
+
+  describe('keeps the highlight above the footer', () => {
+    function footerAndTarget(targetTop: number, targetBottom: number) {
+      const footer = document.createElement('footer');
+      footer.className = 'footer';
+      footer.getBoundingClientRect = () => ({ height: 56 }) as DOMRect;
+      const target = document.createElement('button');
+      document.body.append(footer, target);
+      target.getBoundingClientRect = () => ({ top: targetTop, bottom: targetBottom }) as DOMRect;
+      return target;
+    }
+
+    function onHighlighted(driver: TestDriver, element: Element) {
+      const config = driver.setConfig.mock.calls[0]?.[0] as { onHighlighted: (el: Element) => void };
+      config.onHighlighted(element);
+    }
+
+    beforeEach(() => {
+      vi.stubGlobal('innerHeight', 800);
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('scrolls up when the target sits under the footer', () => {
+      const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+      const target = footerAndTarget(700, 790);
+      const driver = createDriver();
+      run(driver, [previousStep]);
+
+      onHighlighted(driver, target);
+
+      // Visible bottom is 800 - 56 = 744; overlap 46, plus 16px clearance.
+      expect(scrollBy).toHaveBeenCalledWith({ top: 62 });
+    });
+
+    it('does not scroll when the target is already clear of the footer', () => {
+      const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+      const target = footerAndTarget(300, 400);
+      const driver = createDriver();
+      run(driver, [previousStep]);
+
+      onHighlighted(driver, target);
+
+      expect(scrollBy).not.toHaveBeenCalled();
+    });
+
+    it('never scrolls the top of the target off screen', () => {
+      const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+      const target = footerAndTarget(40, 790);
+      const driver = createDriver();
+      run(driver, [previousStep]);
+
+      onHighlighted(driver, target);
+
+      // Only 24px of room above the target (40 - 16), which is less than the 62px overlap clearance.
+      expect(scrollBy).toHaveBeenCalledWith({ top: 24 });
     });
   });
 

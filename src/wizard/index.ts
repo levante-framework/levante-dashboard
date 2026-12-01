@@ -67,25 +67,79 @@ const runSelectOption = async ({ open, text }: { open: string; text: string }) =
     (el) => el.textContent?.trim() === text,
   );
   if (!option) return;
-  option.click();
+  // PrimeVue Select picks an option on mousedown (its click handler only stops propagation).
+  option.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
   await wait(selectOptionWaitMs);
 };
 
-// Each step's Next runs the actions declared on the following step, then the step's own handler
-// (a registered one, or one set in code). With no handler, driver's default Next is used.
+// `data.addTasks` (task names, e.g. ["Instructions", "Math"]) picks the first listed variant of each
+// task in the task picker. Like `selectOption` it runs on Next from the step before. The wizard
+// remembers what it added, so `data.clearAddedTasks` (runs on Next from the step that declares it) and
+// the end of the tour remove only those tasks, never ones the user picked.
+const addTasksWaitMs = 300;
+const addedTaskNames: Array<string> = [];
+
+const addTasksFor = (step: DriveStep): Array<string> | undefined => {
+  const names = step.data?.addTasks;
+  return Array.isArray(names) && names.every((name) => typeof name === 'string') ? names : undefined;
+};
+
+const selectedTaskCard = (name: string): HTMLElement | undefined =>
+  Array.from(document.querySelectorAll<HTMLElement>('[data-wizard="selected-tasks"] .variant-card')).find(
+    (card) => card.querySelector('span.font-bold')?.textContent?.trim() === name,
+  );
+
+const runAddTasks = async (names: Array<string>) => {
+  let added = false;
+  for (const name of names) {
+    if (selectedTaskCard(name)) continue;
+    const group = Array.from(
+      document.querySelectorAll<HTMLElement>('[data-wizard="task-picker"] .task-section-group'),
+    ).find((el) => el.querySelector('.task-section-task-name')?.textContent?.trim() === name);
+    const select = group?.querySelector<HTMLElement>('[data-cy="selected-variant"]');
+    if (!select) continue;
+    select.click();
+    addedTaskNames.push(name);
+    added = true;
+  }
+  if (added) await wait(addTasksWaitMs);
+};
+
+const removeAddedTasks = (): boolean => {
+  let removed = false;
+  for (const name of addedTaskNames.splice(0)) {
+    const remove = selectedTaskCard(name)?.querySelector<HTMLElement>('.variant-card-control--close');
+    if (!remove) continue;
+    remove.click();
+    removed = true;
+  }
+  return removed;
+};
+
+const runClearAddedTasks = async () => {
+  if (removeAddedTasks()) await wait(addTasksWaitMs);
+};
+
+// Each step's Next runs its own `clearAddedTasks`, then the actions declared on the following step,
+// then the step's own handler (a registered one, or one set in code). With no handler, driver's
+// default Next is used.
 const withNextActions = (steps: Array<DriveStep>): Array<DriveStep> =>
   steps.map((step, index) => {
     const registered = typeof step.element === 'string' ? nextClickByElement.get(step.element) : undefined;
     const own = registered ?? step.popover?.onNextClick;
     const next = steps[index + 1];
+    const clearAddedTasks = step.data?.clearAddedTasks === true;
     const selectOption = next ? selectOptionFor(next) : undefined;
     const clickBefore = next ? clickBeforeSelector(next) : undefined;
+    const addTasks = next ? addTasksFor(next) : undefined;
 
     const onNextClick: OnNextClick | undefined =
-      selectOption || clickBefore
+      clearAddedTasks || selectOption || clickBefore || addTasks
         ? async (element, current, opts) => {
+            if (clearAddedTasks) await runClearAddedTasks();
             if (selectOption) await runSelectOption(selectOption);
             if (clickBefore) await runClickBefore(clickBefore);
+            if (addTasks) await runAddTasks(addTasks);
             if (own) return own(element, current, opts);
             opts.driver.moveNext();
           }
@@ -146,6 +200,20 @@ export const fetchWizardSteps = async (wizard: string) => {
 export const resolveWizardSteps = (...sources: Array<Array<DriveStep> | undefined>): Array<DriveStep> | undefined =>
   sources.find((source) => (source?.length ?? 0) > 0);
 
+// The fixed footer paints above the highlighted element (driver's overlay leaves a hole, but does not
+// raise the element), so scroll the page up when the target's bottom edge sits under the footer.
+const footerClearanceMs = 16;
+const scrollAboveFooter = (element: Element | undefined) => {
+  if (!(element instanceof HTMLElement)) return;
+  const footerHeight = document.querySelector('footer.footer')?.getBoundingClientRect().height ?? 0;
+  const rect = element.getBoundingClientRect();
+  const overlap = rect.bottom - (window.innerHeight - footerHeight);
+  if (overlap <= 0) return;
+  // Never scroll the top of the target off screen.
+  const scrollBy = Math.min(overlap + footerClearanceMs, rect.top - footerClearanceMs);
+  if (scrollBy > 0) window.scrollBy({ top: scrollBy });
+};
+
 export const runWizard = ({ config = {}, driver = driverjs(), force = false, steps = [] }: RunWizardOptions = {}) => {
   if ((import.meta.env.VITE_FIREBASE_PROJECT ?? 'PROD').toUpperCase() !== 'DEV') return;
 
@@ -157,7 +225,11 @@ export const runWizard = ({ config = {}, driver = driverjs(), force = false, ste
 
   const defaultConfig = {
     popoverClass: 'djs-levante-theme',
-    onDestroyed: () => dismissWizard(),
+    onDestroyed: () => {
+      removeAddedTasks();
+      dismissWizard();
+    },
+    onHighlighted: (element: Element | undefined) => scrollAboveFooter(element),
     ...config,
   };
 
