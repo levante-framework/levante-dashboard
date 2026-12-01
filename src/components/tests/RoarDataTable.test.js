@@ -143,4 +143,59 @@ describe('RoarDataTable.vue', () => {
 
     expect(wrapper.find('.p-datatable-row-toggle-button').exists()).toBe(true);
   });
+
+  it('puts data-wizard="progress-row" on the expander toggle button', () => {
+    const wrapper = mount(RoarDataTable, {
+      ...mountOptions,
+      props: {
+        ...mountOptions.props,
+        dataKey: 'col_1',
+      },
+      slots: {
+        expansion: '<div>Expanded</div>',
+      },
+    });
+
+    const toggles = wrapper.findAll('[data-wizard="progress-row"]');
+    // The expander column is rendered for every row, so each row gets the attribute.
+    expect(toggles).toHaveLength(wrapper.findAll('.p-datatable-row-toggle-button').length);
+    expect(toggles[0].element.tagName).toBe('BUTTON');
+  });
+
+  it('puts the column dataWizard on the route and event buttons', () => {
+    const wrapper = mount(RoarDataTable, {
+      ...mountOptions,
+      global: {
+        ...mountOptions.global,
+        // The shared stub renders an empty <a>, which drops the button inside the link.
+        stubs: { 'router-link': { template: '<a><slot /></a>' } },
+      },
+      props: {
+        ...mountOptions.props,
+        columns: [
+          {
+            header: 'Users',
+            link: true,
+            routeName: 'ListUsers',
+            dataWizard: 'group-users',
+          },
+          {
+            header: 'Assignments',
+            button: true,
+            eventName: 'assignments-button',
+            dataWizard: 'group-assignments',
+          },
+        ],
+        data: [
+          {
+            routeParams: { buttonLabel: 'Users' },
+          },
+        ],
+        showOptionsControl: false,
+      },
+    });
+
+    expect(wrapper.get('[data-cy="route-button"]').attributes('data-wizard')).toBe('group-users');
+    expect(wrapper.get('[data-cy="event-button"]').attributes('data-wizard')).toBe('group-assignments');
+  });
 });
