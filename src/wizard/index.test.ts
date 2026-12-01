@@ -1,13 +1,18 @@
 import type { Driver, DriveStep } from 'driver.js';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clickBeforeRefreshMs, registerWizardNextClick, runWizard } from './index';
+import { registerWizardNextClick, runWizard } from './index';
 
 type OnNextClick = NonNullable<NonNullable<DriveStep['popover']>['onNextClick']>;
-type HighlightStarted = NonNullable<DriveStep['onHighlightStarted']>;
+type NextOpts = Parameters<OnNextClick>[2];
 
 const createGroupSelector = '[data-wizard="create-group"]';
 const accordionSelector = '[data-wizard="requirements-accordion"][aria-expanded="false"]';
+const requirementsTable = '[data-wizard="requirements-table"]';
+const taskLanguageSelector = '[data-wizard="task-language"]';
+const englishOption = 'English (North America)';
+
+const previousStep: DriveStep = { element: '[data-wizard="download-template"]', popover: { title: 'Download' } };
 
 const cleanups: Array<() => void> = [];
 
@@ -16,6 +21,7 @@ function createDriver() {
     setConfig: vi.fn(),
     drive: vi.fn(),
     refresh: vi.fn(),
+    moveNext: vi.fn(),
   };
 }
 
@@ -43,10 +49,17 @@ function stepAt(driver: TestDriver, index: number): DriveStep {
   return step;
 }
 
-function highlight(step: DriveStep, driver: TestDriver) {
-  const start = step.onHighlightStarted;
-  if (!start) throw new Error('expected onHighlightStarted');
-  start(undefined, step, { driver } as unknown as Parameters<HighlightStarted>[2]);
+function optsFor(driver: TestDriver) {
+  return { driver } as unknown as NextOpts;
+}
+
+// Runs the wizard with `first` followed by `next`, then presses Next on `first`.
+function pressNext(driver: TestDriver, next: DriveStep, first: DriveStep = previousStep): Promise<unknown> {
+  run(driver, [first, next]);
+  const current = stepAt(driver, 0);
+  const onNextClick = current.popover?.onNextClick;
+  if (!onNextClick) throw new Error('expected an onNextClick on the first step');
+  return Promise.resolve(onNextClick(undefined, current, optsFor(driver)));
 }
 
 function collapsedAccordionHeader(): HTMLButtonElement {
@@ -55,6 +68,16 @@ function collapsedAccordionHeader(): HTMLButtonElement {
   header.setAttribute('aria-expanded', 'false');
   document.body.appendChild(header);
   return header;
+}
+
+function taskLanguageDropdown(): { dropdown: HTMLElement; option: HTMLElement } {
+  const dropdown = document.createElement('div');
+  dropdown.setAttribute('data-wizard', 'task-language');
+  const option = document.createElement('div');
+  option.className = 'p-select-option';
+  option.textContent = `  ${englishOption}  `;
+  document.body.append(dropdown, option);
+  return { dropdown, option };
 }
 
 describe('wizard steps', () => {
@@ -74,31 +97,45 @@ describe('wizard steps', () => {
     vi.unstubAllEnvs();
   });
 
-  describe('static components', () => {
-    it('clicks the selector from data.clickBefore when the step starts', () => {
+  describe('clickBefore on Next', () => {
+    it('clicks the selector when Next is pressed and advances 400ms later', async () => {
+      vi.useFakeTimers();
       const header = collapsedAccordionHeader();
       const click = vi.spyOn(header, 'click');
       const driver = createDriver();
 
-      run(driver, [{ element: '[data-wizard="requirements-table"]', data: { clickBefore: accordionSelector } }]);
-      highlight(stepAt(driver, 0), driver);
+      const done = pressNext(driver, { element: requirementsTable, data: { clickBefore: accordionSelector } });
 
       expect(click).toHaveBeenCalledOnce();
+      expect(driver.moveNext).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(399);
+      expect(driver.moveNext).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await done;
+      expect(driver.moveNext).toHaveBeenCalledOnce();
     });
 
-    it('does not click a header that is already expanded', () => {
+    it('advances immediately when the target is missing', async () => {
+      const driver = createDriver();
+
+      await pressNext(driver, { element: requirementsTable, data: { clickBefore: accordionSelector } });
+
+      expect(driver.moveNext).toHaveBeenCalledOnce();
+    });
+
+    it('does not click a header that is already expanded', async () => {
       const header = collapsedAccordionHeader();
       header.setAttribute('aria-expanded', 'true');
       const click = vi.spyOn(header, 'click');
       const driver = createDriver();
 
-      run(driver, [{ element: '[data-wizard="requirements-table"]', data: { clickBefore: accordionSelector } }]);
-      highlight(stepAt(driver, 0), driver);
+      await pressNext(driver, { element: requirementsTable, data: { clickBefore: accordionSelector } });
 
       expect(click).not.toHaveBeenCalled();
+      expect(driver.moveNext).toHaveBeenCalledOnce();
     });
 
-    it('does not click when the selector matches a non-HTML element', () => {
+    it('does not click when the selector matches a non-HTML element', async () => {
       const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       svg.setAttribute('data-wizard', 'requirements-accordion');
       svg.setAttribute('aria-expanded', 'false');
@@ -107,65 +144,124 @@ describe('wizard steps', () => {
       (svg as unknown as { click: () => void }).click = click;
       const driver = createDriver();
 
-      run(driver, [{ element: '[data-wizard="requirements-table"]', data: { clickBefore: accordionSelector } }]);
-      highlight(stepAt(driver, 0), driver);
+      await pressNext(driver, { element: requirementsTable, data: { clickBefore: accordionSelector } });
 
       expect(click).not.toHaveBeenCalled();
+      expect(driver.moveNext).toHaveBeenCalledOnce();
     });
 
-    it('still runs a step callback that was already on the step', () => {
+    it('runs the first step own Next handler after the click instead of moveNext', async () => {
+      vi.useFakeTimers();
       const header = collapsedAccordionHeader();
       const click = vi.spyOn(header, 'click');
-      const onHighlightStarted = vi.fn();
+      const own = vi.fn();
       const driver = createDriver();
 
-      run(driver, [
-        {
-          element: '[data-wizard="requirements-table"]',
-          data: { clickBefore: accordionSelector },
-          onHighlightStarted,
-        },
-      ]);
-      const step = stepAt(driver, 0);
-      highlight(step, driver);
+      const done = pressNext(
+        driver,
+        { element: requirementsTable, data: { clickBefore: accordionSelector } },
+        { element: previousStep.element, popover: { title: 'Download', onNextClick: own } },
+      );
+      await vi.advanceTimersByTimeAsync(400);
+      await done;
 
       expect(click).toHaveBeenCalledOnce();
-      expect(onHighlightStarted).toHaveBeenCalledOnce();
-      expect(onHighlightStarted.mock.calls[0]?.[1]).toBe(step);
-    });
-
-    it('refreshes the tour after the target has time to appear', () => {
-      vi.useFakeTimers();
-      collapsedAccordionHeader();
-      const driver = createDriver();
-
-      run(driver, [{ element: '[data-wizard="requirements-table"]', data: { clickBefore: accordionSelector } }]);
-      highlight(stepAt(driver, 0), driver);
-
-      expect(driver.refresh).not.toHaveBeenCalled();
-      vi.advanceTimersByTime(clickBeforeRefreshMs - 1);
-      expect(driver.refresh).not.toHaveBeenCalled();
-      vi.advanceTimersByTime(1);
-      expect(driver.refresh).toHaveBeenCalledOnce();
+      expect(own).toHaveBeenCalledOnce();
+      expect(driver.moveNext).not.toHaveBeenCalled();
     });
 
     it('leaves steps without a clickBefore selector unchanged', () => {
       const driver = createDriver();
       const step: DriveStep = { element: '[data-wizard="download-template"]', popover: { title: 'Download' } };
 
-      run(driver, [step, { element: '[data-wizard="requirements-table"]', data: { clickBefore: '' } }]);
-      const steps = configuredSteps(driver);
+      run(driver, [step, { element: requirementsTable, data: { clickBefore: '' } }]);
 
-      expect(steps[0]).toEqual(step);
-      expect(steps[1]?.onHighlightStarted).toBeUndefined();
+      expect(configuredSteps(driver)[0]).toEqual(step);
     });
 
     it('ignores a non-string clickBefore value', () => {
       const driver = createDriver();
 
-      run(driver, [{ element: '[data-wizard="requirements-table"]', data: { clickBefore: 1 } }]);
+      run(driver, [previousStep, { element: requirementsTable, data: { clickBefore: 1 } }]);
 
-      expect(configuredSteps(driver)[0]?.onHighlightStarted).toBeUndefined();
+      expect(stepAt(driver, 0)).toEqual(previousStep);
+    });
+  });
+
+  describe('selectOption on Next', () => {
+    const selectOptionData = { selectOption: { open: taskLanguageSelector, text: englishOption } };
+    const selectedTasks: DriveStep = { element: '[data-wizard="selected-tasks"]', data: selectOptionData };
+
+    it('opens the dropdown, picks the matching option, then advances', async () => {
+      vi.useFakeTimers();
+      const { dropdown, option } = taskLanguageDropdown();
+      const openClick = vi.spyOn(dropdown, 'click');
+      const optionClick = vi.spyOn(option, 'click');
+      const driver = createDriver();
+
+      const done = pressNext(driver, selectedTasks);
+
+      expect(openClick).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(299);
+      expect(optionClick).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(optionClick).toHaveBeenCalledOnce();
+      expect(driver.moveNext).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(300);
+      await done;
+
+      expect(driver.moveNext).toHaveBeenCalledOnce();
+    });
+
+    it('advances immediately when the dropdown is missing', async () => {
+      const driver = createDriver();
+
+      await pressNext(driver, selectedTasks);
+
+      expect(driver.moveNext).toHaveBeenCalledOnce();
+    });
+
+    it('still advances when the option is missing', async () => {
+      vi.useFakeTimers();
+      const { dropdown, option } = taskLanguageDropdown();
+      option.textContent = 'Spanish';
+      const openClick = vi.spyOn(dropdown, 'click');
+      const optionClick = vi.spyOn(option, 'click');
+      const driver = createDriver();
+
+      const done = pressNext(driver, selectedTasks);
+      await vi.advanceTimersByTimeAsync(300);
+      await done;
+
+      expect(openClick).toHaveBeenCalledOnce();
+      expect(optionClick).not.toHaveBeenCalled();
+      expect(driver.moveNext).toHaveBeenCalledOnce();
+    });
+
+    it('calls the first step registered Next handler after picking the option', async () => {
+      vi.useFakeTimers();
+      taskLanguageDropdown();
+      const registered = vi.fn();
+      registerNextClick(createGroupSelector, registered);
+      const driver = createDriver();
+
+      const done = pressNext(driver, selectedTasks, { element: createGroupSelector, popover: { title: 'Create' } });
+      await vi.advanceTimersByTimeAsync(600);
+      await done;
+
+      expect(registered).toHaveBeenCalledOnce();
+      expect(driver.moveNext).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('skipMissingElement', () => {
+    it('is left to each step instead of being set for the whole tour', () => {
+      const driver = createDriver();
+
+      run(driver, [{ element: '[data-wizard="group-users"]', popover: { title: 'View users' } }]);
+
+      const config = driver.setConfig.mock.calls[0]?.[0] as { skipMissingElement?: boolean };
+      expect(config.skipMissingElement).toBeUndefined();
     });
   });
 
@@ -226,7 +322,8 @@ describe('wizard steps', () => {
       expect(configuredSteps(driver)[0]?.popover?.onNextClick).toBe(second);
     });
 
-    it('can open a target that is not in the document yet and still click a static selector', () => {
+    it('clicks the accordion on Next, then opens the dialog through the registered handler', async () => {
+      vi.useFakeTimers();
       const modalTarget = document.createElement('div');
       modalTarget.setAttribute('data-wizard', 'group-type');
       const onNextClick: OnNextClick = (_element, _step, opts) => {
@@ -234,23 +331,21 @@ describe('wizard steps', () => {
         opts.driver.moveNext();
       };
       registerNextClick(createGroupSelector, onNextClick);
-      collapsedAccordionHeader();
+      const header = collapsedAccordionHeader();
+      const click = vi.spyOn(header, 'click');
       const driver = createDriver();
 
-      run(driver, [
-        {
-          element: createGroupSelector,
-          popover: { title: 'Create a group' },
-          data: { clickBefore: accordionSelector },
-        },
-      ]);
-      const step = stepAt(driver, 0);
-      const moveNext = vi.fn();
-      step.popover?.onNextClick?.(undefined, step, { driver: { moveNext } } as unknown as Parameters<OnNextClick>[2]);
+      const done = pressNext(
+        driver,
+        { element: '[data-wizard="group-type"]', data: { clickBefore: accordionSelector } },
+        { element: createGroupSelector, popover: { title: 'Create a group' } },
+      );
+      await vi.advanceTimersByTimeAsync(400);
+      await done;
 
+      expect(click).toHaveBeenCalledOnce();
       expect(document.querySelector('[data-wizard="group-type"]')).toBe(modalTarget);
-      expect(moveNext).toHaveBeenCalledOnce();
-      expect(step?.onHighlightStarted).toBeTypeOf('function');
+      expect(driver.moveNext).toHaveBeenCalledOnce();
     });
   });
 });

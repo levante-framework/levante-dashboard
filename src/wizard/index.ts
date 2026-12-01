@@ -30,36 +30,69 @@ export const registerWizardNextClick = (element: string, onNextClick: OnNextClic
   };
 };
 
-const withRegisteredNextClicks = (steps: Array<DriveStep>): Array<DriveStep> =>
-  steps.map((step) => {
-    const onNextClick = typeof step.element === 'string' ? nextClickByElement.get(step.element) : undefined;
-    if (!onNextClick) return step;
-    return { ...step, popover: { ...step.popover, onNextClick } };
-  });
+// `data.clickBefore` (a selector to click, e.g. a collapsed accordion header) and
+// `data.selectOption` ({ open, text }, a dropdown and the option to pick) are declared on the step
+// that needs them. They run on Next from the step before, then the Next action advances.
+const clickBeforeWaitMs = 400;
+const selectOptionWaitMs = 300;
 
-// JSON steps can set `data.clickBefore` to a selector (for example an accordion header that is
-// still collapsed). Click it when the step starts, then remeasure once the target is visible.
+// Delay after a registered next click opens a dialog, before advancing (used by ListGroups).
 export const clickBeforeRefreshMs = 300;
+
+const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
 const clickBeforeSelector = (step: DriveStep): string | undefined => {
   const selector = step.data?.clickBefore;
   return typeof selector === 'string' && selector.length > 0 ? selector : undefined;
 };
 
-const withClickBefore = (steps: Array<DriveStep>): Array<DriveStep> =>
-  steps.map((step) => {
-    const selector = clickBeforeSelector(step);
-    if (!selector) return step;
+const selectOptionFor = (step: DriveStep): { open: string; text: string } | undefined => {
+  const { open, text } = step.data?.selectOption ?? {};
+  return typeof open === 'string' && typeof text === 'string' ? { open, text } : undefined;
+};
 
-    return {
-      ...step,
-      onHighlightStarted: (element, current, opts) => {
-        const target = document.querySelector(selector);
-        if (target instanceof HTMLElement) target.click();
-        step.onHighlightStarted?.(element, current, opts);
-        window.setTimeout(() => opts.driver.refresh(), clickBeforeRefreshMs);
-      },
-    };
+const runClickBefore = async (selector: string) => {
+  const target = document.querySelector(selector);
+  if (!(target instanceof HTMLElement)) return;
+  target.click();
+  await wait(clickBeforeWaitMs);
+};
+
+const runSelectOption = async ({ open, text }: { open: string; text: string }) => {
+  const dropdown = document.querySelector(open);
+  if (!(dropdown instanceof HTMLElement)) return;
+  dropdown.click();
+  await wait(selectOptionWaitMs);
+  const option = Array.from(document.querySelectorAll<HTMLElement>('.p-select-option')).find(
+    (el) => el.textContent?.trim() === text,
+  );
+  if (!option) return;
+  option.click();
+  await wait(selectOptionWaitMs);
+};
+
+// Each step's Next runs the actions declared on the following step, then the step's own handler
+// (a registered one, or one set in code). With no handler, driver's default Next is used.
+const withNextActions = (steps: Array<DriveStep>): Array<DriveStep> =>
+  steps.map((step, index) => {
+    const registered = typeof step.element === 'string' ? nextClickByElement.get(step.element) : undefined;
+    const own = registered ?? step.popover?.onNextClick;
+    const next = steps[index + 1];
+    const selectOption = next ? selectOptionFor(next) : undefined;
+    const clickBefore = next ? clickBeforeSelector(next) : undefined;
+
+    const onNextClick: OnNextClick | undefined =
+      selectOption || clickBefore
+        ? async (element, current, opts) => {
+            if (selectOption) await runSelectOption(selectOption);
+            if (clickBefore) await runClickBefore(clickBefore);
+            if (own) return own(element, current, opts);
+            opts.driver.moveNext();
+          }
+        : registered;
+
+    if (!onNextClick) return step;
+    return { ...step, popover: { ...step.popover, onNextClick } };
   });
 
 export const clearWizardSteps = () => {
@@ -133,8 +166,7 @@ export const runWizard = ({ config = {}, driver = driverjs(), force = false, ste
 
   driver.setConfig({
     ...defaultConfig,
-    skipMissingElement: true,
-    steps: withClickBefore(withRegisteredNextClicks(resolvedSteps)),
+    steps: withNextActions(resolvedSteps),
   });
 
   driver.drive();
