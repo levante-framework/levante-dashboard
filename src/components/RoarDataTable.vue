@@ -129,6 +129,7 @@
             header-style="background-color: var(--primary-color); border:none;"
             style="width: 3rem"
             :reorderable-column="false"
+            :pt="{ rowToggleButton: { 'data-wizard': 'progress-row' } }"
             frozen
           />
           <PvColumn
@@ -196,6 +197,7 @@
                     :icon="col.routeIcon"
                     style="color: black !important"
                     data-cy="route-button"
+                    :data-wizard="col.dataWizard"
                     size="small"
                   />
                 </router-link>
@@ -216,6 +218,7 @@
                     :aria-label="col.buttonTooltip"
                     :icon="col.buttonIcon"
                     data-cy="event-button"
+                    :data-wizard="col.dataWizard"
                     size="small"
                     @click="$emit(col.eventName, colData)"
                   />
