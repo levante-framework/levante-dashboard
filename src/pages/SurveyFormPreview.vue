@@ -166,7 +166,7 @@ async function persist(
   }
 }
 
-function onSave(values: Record<string, unknown>, options?: { silent?: boolean }) {
+function onSave(values: Record<string, unknown>, options?: { silent?: boolean; pageIndex?: number }) {
   const status =
     persistedStatus.value === 'complete' || savedResponse.value?.status === 'complete' ? 'complete' : 'draft';
   return persist(values, status, options);
