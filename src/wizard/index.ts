@@ -6,22 +6,21 @@ import { logger } from '@/logger';
 import { useAuthStore } from '@/store/auth';
 import { useLevanteStore } from '@/store/levante';
 
-interface RunWizardOptions {
-  config?: Config;
-  driver?: Driver;
-  force?: boolean;
-  steps?: Array<DriveStep>;
-}
-
-const tourDismissedValue = 'true';
 const welcomeTarget = '[data-wizard="home-admin"]';
 const editAssignmentTarget = '[data-wizard="edit-assignment"]';
 const remoteCache = new Map<string, Array<DriveStep>>();
 
+const tourDismissedValue = 'true';
 const tourDismissedKey = (userId: string) => `levanteTourDismissed:${userId}`;
 
 const isTourDismissed = (userId: string | undefined): boolean =>
   Boolean(userId && localStorage.getItem(tourDismissedKey(userId))?.toLowerCase() === tourDismissedValue);
+
+export const dismissWizard = (userId?: string) => {
+  const id = userId ?? useAuthStore().getUid();
+  if (!id) return;
+  localStorage.setItem(tourDismissedKey(id), tourDismissedValue);
+};
 
 // The welcome step targets the whole home page, so driver only darkens the menu bar above it.
 // Dropping the target makes that step a centered popover on a full-page overlay.
@@ -286,12 +285,6 @@ export const clearWizardSteps = () => {
   setWizardSteps([]);
 };
 
-export const dismissWizard = (userId?: string) => {
-  const id = userId ?? useAuthStore().getUid();
-  if (!id) return;
-  localStorage.setItem(tourDismissedKey(id), tourDismissedValue);
-};
-
 export const fetchWizardSteps = async (wizard: string) => {
   if (!wizard.trim().length) return null;
 
@@ -384,6 +377,13 @@ const stickPopoverToTarget = (element: Element | undefined, step: DriveStep | un
   popover.style.bottom = 'auto';
   popover.style.right = 'auto';
 };
+
+interface RunWizardOptions {
+  config?: Config;
+  driver?: Driver;
+  force?: boolean;
+  steps?: Array<DriveStep>;
+}
 
 export const runWizard = ({ config = {}, driver = driverjs(), force = false, steps = [] }: RunWizardOptions = {}) => {
   if ((import.meta.env.VITE_FIREBASE_PROJECT ?? 'PROD').toUpperCase() !== 'DEV') return;
