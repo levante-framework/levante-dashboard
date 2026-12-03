@@ -232,6 +232,44 @@ const scrollAboveFooter = (element: Element | undefined) => {
   if (scrollBy > 0) window.scrollBy({ top: scrollBy });
 };
 
+// Driver keeps the popover inside the viewport. Once the target scrolls out of view, that clamp
+// leaves the popover at the top-right (also its stylesheet default). Place it beside the target
+// instead, even when that position is off screen, so it travels with the target.
+const popoverGap = 20;
+
+const targetOffScreen = (rect: DOMRect) =>
+  rect.bottom <= 0 || rect.top >= window.innerHeight || rect.right <= 0 || rect.left >= window.innerWidth;
+
+const alignedTo = (start: number, end: number, size: number, align: string | undefined) => {
+  if (align === 'end') return end - size;
+  if (align === 'center') return start + (end - start) / 2 - size / 2;
+  return start;
+};
+
+const stickPopoverToTarget = (element: Element | undefined, step: DriveStep | undefined) => {
+  if (!(element instanceof HTMLElement) || element.id === 'driver-dummy-element') return;
+  const popover = document.querySelector('.driver-popover');
+  if (!(popover instanceof HTMLElement)) return;
+  const rect = element.getBoundingClientRect();
+  if (!targetOffScreen(rect)) return;
+
+  const pop = popover.getBoundingClientRect();
+  const side = step?.popover?.side ?? 'bottom';
+  const align = step?.popover?.align;
+  let top = rect.bottom + popoverGap;
+  let left = alignedTo(rect.left, rect.right, pop.width, align);
+  if (side === 'top') top = rect.top - pop.height - popoverGap;
+  else if (side === 'left' || side === 'right') {
+    top = alignedTo(rect.top, rect.bottom, pop.height, align);
+    left = side === 'left' ? rect.left - pop.width - popoverGap : rect.right + popoverGap;
+  }
+
+  popover.style.top = `${top}px`;
+  popover.style.left = `${left}px`;
+  popover.style.bottom = 'auto';
+  popover.style.right = 'auto';
+};
+
 export const runWizard = ({ config = {}, driver = driverjs(), force = false, steps = [] }: RunWizardOptions = {}) => {
   if ((import.meta.env.VITE_FIREBASE_PROJECT ?? 'PROD').toUpperCase() !== 'DEV') return;
 
@@ -241,13 +279,27 @@ export const runWizard = ({ config = {}, driver = driverjs(), force = false, ste
 
   if (!force && isTourDismissed(userId)) return;
 
+  let followed: { element: Element | undefined; step: DriveStep | undefined } | undefined;
+  let followFrame = 0;
+  const followOnScroll = () => {
+    window.cancelAnimationFrame(followFrame);
+    followFrame = window.requestAnimationFrame(() => stickPopoverToTarget(followed?.element, followed?.step));
+  };
+
   const defaultConfig = {
     popoverClass: 'djs-levante-theme',
     onDestroyed: () => {
+      window.cancelAnimationFrame(followFrame);
+      window.removeEventListener('scroll', followOnScroll, true);
+      followed = undefined;
       removeAddedTasks();
       dismissWizard(userId);
     },
-    onHighlighted: (element: Element | undefined) => scrollAboveFooter(element),
+    onHighlighted: (element: Element | undefined, step: DriveStep) => {
+      followed = { element, step };
+      scrollAboveFooter(element);
+      stickPopoverToTarget(element, step);
+    },
     ...config,
   };
 
@@ -260,4 +312,5 @@ export const runWizard = ({ config = {}, driver = driverjs(), force = false, ste
   });
 
   driver.drive();
+  window.addEventListener('scroll', followOnScroll, true);
 };

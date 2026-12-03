@@ -498,6 +498,71 @@ describe('wizard steps', () => {
     });
   });
 
+  describe('keeps the popover beside its target', () => {
+    function popoverAndTarget() {
+      const popover = document.createElement('div');
+      popover.className = 'driver-popover';
+      popover.style.top = '0px';
+      popover.style.right = '0px';
+      popover.getBoundingClientRect = () =>
+        ({ width: 280, height: 140, top: 0, right: 280, bottom: 140, left: 0 }) as DOMRect;
+      const target = document.createElement('button');
+      let rect = { top: 120, bottom: 160, left: 640, right: 800, width: 160, height: 40 };
+      target.getBoundingClientRect = () => rect as DOMRect;
+      document.body.append(popover, target);
+      return {
+        popover,
+        target,
+        place(next: typeof rect) {
+          rect = next;
+        },
+      };
+    }
+
+    function highlighted(driver: TestDriver, element: Element, side: 'top' | 'bottom' = 'bottom') {
+      const config = driver.setConfig.mock.calls[0]?.[0] as {
+        onHighlighted: (el: Element, step: DriveStep) => void;
+      };
+      config.onHighlighted(element, { popover: { side, align: 'start' } });
+    }
+
+    beforeEach(() => {
+      vi.stubGlobal('innerHeight', 800);
+      vi.stubGlobal('innerWidth', 1280);
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('leaves the popover where the tour placed it while the target is on screen', () => {
+      const { popover, target } = popoverAndTarget();
+      const driver = createDriver();
+      run(driver, [previousStep]);
+
+      highlighted(driver, target);
+
+      expect(popover.style.top).toBe('0px');
+      expect(popover.style.right).toBe('0px');
+    });
+
+    it('moves with a target that has scrolled off screen', async () => {
+      vi.useFakeTimers();
+      const { popover, target, place } = popoverAndTarget();
+      const driver = createDriver();
+      run(driver, [previousStep]);
+      highlighted(driver, target);
+      place({ top: -500, bottom: -420, left: 640, right: 800, width: 160, height: 80 });
+
+      window.dispatchEvent(new Event('scroll'));
+      await vi.advanceTimersByTimeAsync(16);
+
+      expect(popover.style.top).toBe('-400px');
+      expect(popover.style.left).toBe('640px');
+      expect(popover.style.right).toBe('auto');
+    });
+  });
+
   describe('skipMissingElement', () => {
     it('is left to each step instead of being set for the whole tour', () => {
       const driver = createDriver();
