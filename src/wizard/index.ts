@@ -307,7 +307,7 @@ export const resolveWizardSteps = (...sources: Array<Array<DriveStep> | undefine
 
 // The fixed footer paints above the highlighted element (driver's overlay leaves a hole, but does not
 // raise the element), so scroll the page up when the target's bottom edge sits under the footer.
-const footerClearanceMs = 16;
+const footerClearancePx = 16;
 const scrollAboveFooter = (element: Element | undefined) => {
   if (!(element instanceof HTMLElement)) return;
   const footerHeight = document.querySelector('footer.footer')?.getBoundingClientRect().height ?? 0;
@@ -315,7 +315,7 @@ const scrollAboveFooter = (element: Element | undefined) => {
   const overlap = rect.bottom - (window.innerHeight - footerHeight);
   if (overlap <= 0) return;
   // Never scroll the top of the target off screen.
-  const scrollBy = Math.min(overlap + footerClearanceMs, rect.top - footerClearanceMs);
+  const scrollBy = Math.min(overlap + footerClearancePx, rect.top - footerClearancePx);
   if (scrollBy > 0) window.scrollBy({ top: scrollBy });
 };
 
