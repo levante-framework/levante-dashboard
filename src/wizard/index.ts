@@ -1,5 +1,5 @@
 import { PermissionService, ROLES } from '@levante-framework/permissions-core';
-import { type Config, type Driver, type DriveStep, driver as driverjs } from 'driver.js';
+import { type Config, type Driver, type DriverHook, type DriveStep, driver as driverjs } from 'driver.js';
 import { storeToRefs } from 'pinia';
 import { LEVANTE_TRANSLATIONS } from '@/constants/bucket';
 import { logger } from '@/logger';
@@ -380,21 +380,28 @@ export const runWizard = ({ config = {}, driver = driverjs(), force = false, ste
     followFrame = window.requestAnimationFrame(() => stickPopoverToTarget(followed?.element, followed?.step));
   };
 
+  // Our hooks must always run (they clean up listeners/state and position the popover), so they go
+  // after `...config` and call through to any caller-provided hook rather than letting it replace them.
+  const onDestroyed: DriverHook = (element, step, opts) => {
+    window.cancelAnimationFrame(followFrame);
+    window.removeEventListener('scroll', followOnScroll, true);
+    followed = undefined;
+    removeAddedTasks();
+    dismissWizard(userId);
+    config.onDestroyed?.(element, step, opts);
+  };
+  const onHighlighted: DriverHook = (element, step, opts) => {
+    followed = { element, step };
+    scrollAboveFooter(element);
+    stickPopoverToTarget(element, step);
+    config.onHighlighted?.(element, step, opts);
+  };
+
   const defaultConfig = {
     popoverClass: 'djs-levante-theme',
-    onDestroyed: () => {
-      window.cancelAnimationFrame(followFrame);
-      window.removeEventListener('scroll', followOnScroll, true);
-      followed = undefined;
-      removeAddedTasks();
-      dismissWizard(userId);
-    },
-    onHighlighted: (element: Element | undefined, step: DriveStep) => {
-      followed = { element, step };
-      scrollAboveFooter(element);
-      stickPopoverToTarget(element, step);
-    },
     ...config,
+    onDestroyed,
+    onHighlighted,
   };
 
   const resolvedSteps = resolveWizardSteps(wizardSteps.value, steps, config.steps);
