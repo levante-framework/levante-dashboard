@@ -222,6 +222,13 @@ const runClearAddedTasks = async () => {
 // Each step's Next runs the actions declared on the following step, then advances. `clearAddedTasks`
 // waits until after that advance, so the popover has left the tasks before they are removed. With no
 // handler of its own, driver's default Next is used.
+//
+// This runs on the already role-filtered list (see `stepForCurrentUser`), so the action attaches to
+// whatever step actually precedes the one declaring it. The one case that would break: a step
+// declaring `clickBefore`/`selectOption`/`addTasks` that ends up first after filtering has no
+// predecessor to fire its setup. Authoring constraint: don't place a role-gated step (create-group,
+// edit-assignment, add-researcher) immediately before an action-bearing step. In practice those live
+// in different per-page tours, so it can't happen today.
 const withNextActions = (steps: Array<DriveStep>): Array<DriveStep> =>
   steps.map((step, index) => {
     const registered = typeof step.element === 'string' ? nextClickByElement.get(step.element) : undefined;
