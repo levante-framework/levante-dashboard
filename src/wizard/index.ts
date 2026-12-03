@@ -1,4 +1,4 @@
-import { PermissionService, ROLES } from '@levante-framework/permissions-core';
+import { PermissionService, ROLES, type Role, type UserRole } from '@levante-framework/permissions-core';
 import { type Config, type Driver, type DriverHook, type DriveStep, driver as driverjs } from 'driver.js';
 import { storeToRefs } from 'pinia';
 import { LEVANTE_TRANSLATIONS } from '@/constants/bucket';
@@ -46,16 +46,19 @@ const createGroupTargets = new Set([
 const addResearcherTarget = '[data-wizard="add-researcher"]';
 const newResearcherStep = 'New researchers must set their own password';
 
-const signedInRole = (): string | null => {
+const knownRoles = new Set<string>(Object.values(ROLES));
+const isRole = (value: string): value is Role => knownRoles.has(value);
+
+const signedInRole = (): Role | null => {
   const auth = useAuthStore();
   if (!auth.shouldUsePermissions || !auth.currentSite || !auth.userData?.roles) return null;
-  return permissions.getUserSiteRole(
-    { uid: auth.getUid() ?? '', email: '', roles: auth.userData.roles },
-    auth.currentSite,
+  const roles: Array<UserRole> = auth.userData.roles.flatMap((role) =>
+    isRole(role.role) ? [{ siteId: role.siteId, role: role.role }] : [],
   );
+  return permissions.getUserSiteRole({ uid: auth.getUid() ?? '', email: '', roles }, auth.currentSite);
 };
 
-const meetsRole = (required: (typeof ROLES)[keyof typeof ROLES]): boolean => {
+const meetsRole = (required: Role): boolean => {
   const role = signedInRole();
   return role ? permissions.hasMinimumRole(role, required) : false;
 };
