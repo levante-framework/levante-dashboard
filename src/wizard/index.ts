@@ -131,6 +131,24 @@ export const registerWizardNextClick = (element: string, onNextClick: OnNextClic
   };
 };
 
+// Markup the orchestration below reaches into. Centralized as a single source of truth so a contract
+// test can mount the real components and assert these still resolve (see index.selectors.test.ts) —
+// otherwise a class/attr rename turns a tour into a silent no-op. The comment beside each app-owned
+// selector names its component; `selectOption` and `popover` track PrimeVue and driver.js internals.
+export const WIZARD_SELECTORS = {
+  taskPicker: '[data-wizard="task-picker"]', // TaskPicker.vue
+  selectedTasks: '[data-wizard="selected-tasks"]', // TaskPicker.vue
+  taskGroup: '.task-section-group', // TaskPicker.vue
+  taskName: '.task-section-task-name', // TaskPicker.vue
+  taskSelect: '[data-cy="selected-variant"]', // VariantCard.vue (picker chevron)
+  variantCard: '.variant-card', // VariantCard.vue
+  variantName: 'span.font-bold', // VariantCard.vue (task name)
+  variantRemove: '.variant-card-control--close', // VariantCard.vue
+  footer: 'footer.footer', // Footer.vue
+  selectOption: '.p-select-option', // PrimeVue Select
+  popover: '.driver-popover', // driver.js
+} as const;
+
 // `data.clickBefore` (a selector to click, e.g. a collapsed accordion header) and
 // `data.selectOption` ({ open, text }, a dropdown and the option to pick) are declared on the step
 // that needs them. They run on Next from the step before, then the Next action advances.
@@ -164,7 +182,7 @@ const runSelectOption = async ({ open, text }: { open: string; text: string }) =
   if (!(dropdown instanceof HTMLElement)) return;
   dropdown.click();
   await wait(selectOptionWaitMs);
-  const option = Array.from(document.querySelectorAll<HTMLElement>('.p-select-option')).find(
+  const option = Array.from(document.querySelectorAll<HTMLElement>(WIZARD_SELECTORS.selectOption)).find(
     (el) => el.textContent?.trim() === text,
   );
   if (!option) return;
@@ -187,18 +205,18 @@ const addTasksFor = (step: DriveStep): Array<string> | undefined => {
 };
 
 const selectedTaskCard = (name: string): HTMLElement | undefined =>
-  Array.from(document.querySelectorAll<HTMLElement>('[data-wizard="selected-tasks"] .variant-card')).find(
-    (card) => card.querySelector('span.font-bold')?.textContent?.trim() === name,
-  );
+  Array.from(
+    document.querySelectorAll<HTMLElement>(`${WIZARD_SELECTORS.selectedTasks} ${WIZARD_SELECTORS.variantCard}`),
+  ).find((card) => card.querySelector(WIZARD_SELECTORS.variantName)?.textContent?.trim() === name);
 
 const runAddTasks = async (names: Array<string>) => {
   let added = false;
   for (const name of names) {
     if (selectedTaskCard(name)) continue;
     const group = Array.from(
-      document.querySelectorAll<HTMLElement>('[data-wizard="task-picker"] .task-section-group'),
-    ).find((el) => el.querySelector('.task-section-task-name')?.textContent?.trim() === name);
-    const select = group?.querySelector<HTMLElement>('[data-cy="selected-variant"]');
+      document.querySelectorAll<HTMLElement>(`${WIZARD_SELECTORS.taskPicker} ${WIZARD_SELECTORS.taskGroup}`),
+    ).find((el) => el.querySelector(WIZARD_SELECTORS.taskName)?.textContent?.trim() === name);
+    const select = group?.querySelector<HTMLElement>(WIZARD_SELECTORS.taskSelect);
     if (!select) continue;
     select.click();
     addedTaskNames.push(name);
@@ -210,7 +228,7 @@ const runAddTasks = async (names: Array<string>) => {
 const removeAddedTasks = (): boolean => {
   let removed = false;
   for (const name of addedTaskNames.splice(0)) {
-    const remove = selectedTaskCard(name)?.querySelector<HTMLElement>('.variant-card-control--close');
+    const remove = selectedTaskCard(name)?.querySelector<HTMLElement>(WIZARD_SELECTORS.variantRemove);
     if (!remove) continue;
     remove.click();
     removed = true;
@@ -320,7 +338,7 @@ export const resolveWizardSteps = (...sources: Array<Array<DriveStep> | undefine
 const footerClearancePx = 16;
 const scrollAboveFooter = (element: Element | undefined) => {
   if (!(element instanceof HTMLElement)) return;
-  const footerHeight = document.querySelector('footer.footer')?.getBoundingClientRect().height ?? 0;
+  const footerHeight = document.querySelector(WIZARD_SELECTORS.footer)?.getBoundingClientRect().height ?? 0;
   const rect = element.getBoundingClientRect();
   const overlap = rect.bottom - (window.innerHeight - footerHeight);
   if (overlap <= 0) return;
@@ -345,7 +363,7 @@ const alignedTo = (start: number, end: number, size: number, align: string | und
 
 const stickPopoverToTarget = (element: Element | undefined, step: DriveStep | undefined) => {
   if (!(element instanceof HTMLElement) || element.id === 'driver-dummy-element') return;
-  const popover = document.querySelector('.driver-popover');
+  const popover = document.querySelector(WIZARD_SELECTORS.popover);
   if (!(popover instanceof HTMLElement)) return;
   const rect = element.getBoundingClientRect();
   if (!targetOffScreen(rect)) return;
