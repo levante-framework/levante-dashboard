@@ -20,10 +20,17 @@ const englishOption = 'English (North America)';
 
 const previousStep: DriveStep = { element: '[data-wizard="download-template"]', popover: { title: 'Download' } };
 
-const cleanups: Array<() => void> = [];
-const drivers: Array<ReturnType<typeof createDriver>> = [];
+type TestDriver = {
+  setConfig: ReturnType<typeof vi.fn>;
+  drive: ReturnType<typeof vi.fn>;
+  refresh: ReturnType<typeof vi.fn>;
+  moveNext: ReturnType<typeof vi.fn>;
+};
 
-function createDriver() {
+const cleanups: Array<() => void> = [];
+const drivers: Array<TestDriver> = [];
+
+function createDriver(): TestDriver {
   const driver = {
     setConfig: vi.fn(),
     drive: vi.fn(),
@@ -41,8 +48,6 @@ function endTours() {
     config?.onDestroyed?.();
   }
 }
-
-type TestDriver = ReturnType<typeof createDriver>;
 
 function registerNextClick(element: string, onNextClick: OnNextClick) {
   const unregister = registerWizardNextClick(element, onNextClick);
