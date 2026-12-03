@@ -14,6 +14,7 @@ interface RunWizardOptions {
 
 const tourDismissedValue = 'true';
 const welcomeTarget = '[data-wizard="home-admin"]';
+const editAssignmentTarget = '[data-wizard="edit-assignment"]';
 const remoteCache = new Map<string, Array<DriveStep>>();
 
 const tourDismissedKey = (userId: string) => `levanteTourDismissed:${userId}`;
@@ -25,6 +26,11 @@ const isTourDismissed = (userId: string | undefined): boolean =>
 // Dropping the target makes that step a centered popover on a full-page overlay.
 const centerWelcomeStep = (step: DriveStep): DriveStep =>
   step.element === welcomeTarget ? { ...step, element: undefined } : step;
+
+// The edit pencil stays inside the highlight cutout, so a click opens the editor and leaves the tour.
+// Block that control only while this step is showing it.
+const lockEditAssignment = (step: DriveStep): DriveStep =>
+  step.element === editAssignmentTarget ? { ...step, disableActiveInteraction: true } : step;
 
 type DriveStepPopover = NonNullable<DriveStep['popover']>;
 type OnNextClick = NonNullable<DriveStepPopover['onNextClick']>;
@@ -308,7 +314,7 @@ export const runWizard = ({ config = {}, driver = driverjs(), force = false, ste
 
   driver.setConfig({
     ...defaultConfig,
-    steps: withNextActions(resolvedSteps).map(centerWelcomeStep),
+    steps: withNextActions(resolvedSteps).map(centerWelcomeStep).map(lockEditAssignment),
   });
 
   driver.drive();

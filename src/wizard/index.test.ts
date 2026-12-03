@@ -658,6 +658,20 @@ describe('wizard steps', () => {
     });
   });
 
+  describe('edit assignment step', () => {
+    it('blocks the edit pencil only while that step is highlighting it', () => {
+      const driver = createDriver();
+      run(driver, [
+        { element: '[data-wizard="assignment-card"]', popover: { title: 'Status' } },
+        { element: '[data-wizard="edit-assignment"]', popover: { title: 'Edit an assignment' } },
+      ]);
+
+      const [status, edit] = configuredSteps(driver);
+      expect(status?.disableActiveInteraction).toBeUndefined();
+      expect(edit?.disableActiveInteraction).toBe(true);
+    });
+  });
+
   describe('welcome tour', () => {
     it('shows the welcome step in the centre, with no page highlight', () => {
       const driver = createDriver();
