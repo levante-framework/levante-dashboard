@@ -2,6 +2,7 @@ import { type Config, type Driver, type DriveStep, driver as driverjs } from 'dr
 import { storeToRefs } from 'pinia';
 import { LEVANTE_TRANSLATIONS } from '@/constants/bucket';
 import { logger } from '@/logger';
+import { useAuthStore } from '@/store/auth';
 import { useLevanteStore } from '@/store/levante';
 
 interface RunWizardOptions {
@@ -11,9 +12,19 @@ interface RunWizardOptions {
   steps?: Array<DriveStep>;
 }
 
-const localStorageKey = 'levanteTourDismissed';
-const localStorageValue = 'true';
+const tourDismissedValue = 'true';
+const welcomeTarget = '[data-wizard="home-admin"]';
 const remoteCache = new Map<string, Array<DriveStep>>();
+
+const tourDismissedKey = (userId: string) => `levanteTourDismissed:${userId}`;
+
+const isTourDismissed = (userId: string | undefined): boolean =>
+  Boolean(userId && localStorage.getItem(tourDismissedKey(userId))?.toLowerCase() === tourDismissedValue);
+
+// The welcome step targets the whole home page, so driver only darkens the menu bar above it.
+// Dropping the target makes that step a centered popover on a full-page overlay.
+const centerWelcomeStep = (step: DriveStep): DriveStep =>
+  step.element === welcomeTarget ? { ...step, element: undefined } : step;
 
 type DriveStepPopover = NonNullable<DriveStep['popover']>;
 type OnNextClick = NonNullable<DriveStepPopover['onNextClick']>;
@@ -74,8 +85,9 @@ const runSelectOption = async ({ open, text }: { open: string; text: string }) =
 
 // `data.addTasks` (task names, e.g. ["Instructions", "Math"]) picks the first listed variant of each
 // task in the task picker. Like `selectOption` it runs on Next from the step before. The wizard
-// remembers what it added, so `data.clearAddedTasks` (runs on Next from the step that declares it) and
-// the end of the tour remove only those tasks, never ones the user picked.
+// remembers what it added. `data.clearAddedTasks` removes only those tasks, and only after Next has
+// moved on: that step is highlighting them, so removing them first sends the popover to the corner.
+// The end of the tour removes them too. Tasks the user picked are left alone.
 const addTasksWaitMs = 300;
 const addedTaskNames: Array<string> = [];
 
@@ -120,9 +132,9 @@ const runClearAddedTasks = async () => {
   if (removeAddedTasks()) await wait(addTasksWaitMs);
 };
 
-// Each step's Next runs its own `clearAddedTasks`, then the actions declared on the following step,
-// then the step's own handler (a registered one, or one set in code). With no handler, driver's
-// default Next is used.
+// Each step's Next runs the actions declared on the following step, then advances. `clearAddedTasks`
+// waits until after that advance, so the popover has left the tasks before they are removed. With no
+// handler of its own, driver's default Next is used.
 const withNextActions = (steps: Array<DriveStep>): Array<DriveStep> =>
   steps.map((step, index) => {
     const registered = typeof step.element === 'string' ? nextClickByElement.get(step.element) : undefined;
@@ -136,12 +148,16 @@ const withNextActions = (steps: Array<DriveStep>): Array<DriveStep> =>
     const onNextClick: OnNextClick | undefined =
       clearAddedTasks || selectOption || clickBefore || addTasks
         ? async (element, current, opts) => {
-            if (clearAddedTasks) await runClearAddedTasks();
             if (selectOption) await runSelectOption(selectOption);
             if (clickBefore) await runClickBefore(clickBefore);
             if (addTasks) await runAddTasks(addTasks);
-            if (own) return own(element, current, opts);
-            opts.driver.moveNext();
+            if (own) await own(element, current, opts);
+            else opts.driver.moveNext();
+            // Let the advance paint against the tasks, then remove them.
+            if (clearAddedTasks) {
+              await wait(0);
+              await runClearAddedTasks();
+            }
           }
         : registered;
 
@@ -155,8 +171,10 @@ export const clearWizardSteps = () => {
   setWizardSteps([]);
 };
 
-export const dismissWizard = () => {
-  localStorage.setItem(localStorageKey, localStorageValue);
+export const dismissWizard = (userId?: string) => {
+  const id = userId ?? useAuthStore().getUid();
+  if (!id) return;
+  localStorage.setItem(tourDismissedKey(id), tourDismissedValue);
 };
 
 export const fetchWizardSteps = async (wizard: string) => {
@@ -219,15 +237,15 @@ export const runWizard = ({ config = {}, driver = driverjs(), force = false, ste
 
   const levanteStore = useLevanteStore();
   const { wizardSteps } = storeToRefs(levanteStore);
-  const isDismissed = localStorage.getItem(localStorageKey);
+  const userId = useAuthStore().getUid();
 
-  if (!force && isDismissed?.toLowerCase() === localStorageValue) return;
+  if (!force && isTourDismissed(userId)) return;
 
   const defaultConfig = {
     popoverClass: 'djs-levante-theme',
     onDestroyed: () => {
       removeAddedTasks();
-      dismissWizard();
+      dismissWizard(userId);
     },
     onHighlighted: (element: Element | undefined) => scrollAboveFooter(element),
     ...config,
@@ -238,7 +256,7 @@ export const runWizard = ({ config = {}, driver = driverjs(), force = false, ste
 
   driver.setConfig({
     ...defaultConfig,
-    steps: withNextActions(resolvedSteps),
+    steps: withNextActions(resolvedSteps).map(centerWelcomeStep),
   });
 
   driver.drive();

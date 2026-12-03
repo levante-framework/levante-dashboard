@@ -1,9 +1,11 @@
 import { mount } from '@vue/test-utils';
 import type { Driver, DriveStep } from 'driver.js';
+import type { User } from 'firebase/auth';
 import { createPinia, setActivePinia } from 'pinia';
 import PrimeVue from 'primevue/config';
 import PvSelect from 'primevue/select';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useAuthStore } from '@/store/auth';
 import { registerWizardNextClick, runWizard } from './index';
 
 type OnNextClick = NonNullable<NonNullable<DriveStep['popover']>['onNextClick']>;
@@ -45,6 +47,10 @@ function registerNextClick(element: string, onNextClick: OnNextClick) {
   const unregister = registerWizardNextClick(element, onNextClick);
   cleanups.push(unregister);
   return unregister;
+}
+
+function signIn(uid: string) {
+  useAuthStore().firebaseUser = { adminFirebaseUser: { uid } as User };
 }
 
 function run(driver: TestDriver, steps: Array<DriveStep>) {
@@ -386,11 +392,12 @@ describe('wizard steps', () => {
       const reorder = stepAt(reorderDriver, 2);
       const cleared = Promise.resolve(reorder.popover?.onNextClick?.(undefined, reorder, optsFor(reorderDriver)));
 
+      expect(reorderDriver.moveNext).toHaveBeenCalledOnce();
+      expect(selectedNames()).toEqual(['Instructions', 'Math']);
+      await vi.advanceTimersByTimeAsync(0);
       expect(selectedNames()).toEqual([]);
-      expect(reorderDriver.moveNext).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(300);
       await cleared;
-      expect(reorderDriver.moveNext).toHaveBeenCalledOnce();
     });
 
     it('leaves tasks the user already selected, when adding and when clearing', async () => {
@@ -415,6 +422,7 @@ describe('wizard steps', () => {
 
     it('removes the added tasks when the tour ends', async () => {
       vi.useFakeTimers();
+      signIn('user-a');
       const { selectedNames } = taskPicker(['Instructions', 'Math']);
       const driver = createDriver();
       const added = pressNext(driver, addTasksStep);
@@ -426,7 +434,7 @@ describe('wizard steps', () => {
       config.onDestroyed();
 
       expect(selectedNames()).toEqual([]);
-      expect(localStorage.getItem('levanteTourDismissed')).toBe('true');
+      expect(localStorage.getItem('levanteTourDismissed:user-a')).toBe('true');
     });
   });
 
@@ -582,6 +590,43 @@ describe('wizard steps', () => {
       expect(click).toHaveBeenCalledOnce();
       expect(document.querySelector('[data-wizard="group-type"]')).toBe(modalTarget);
       expect(driver.moveNext).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe('welcome tour', () => {
+    it('shows the welcome step in the centre, with no page highlight', () => {
+      const driver = createDriver();
+      run(driver, [
+        { element: '[data-wizard="home-admin"]', popover: { title: 'Welcome' } },
+        { element: '[data-wizard="nav-logo"]', popover: { title: 'Logo' } },
+      ]);
+
+      const [welcome, logo] = configuredSteps(driver);
+      expect(welcome?.element).toBeUndefined();
+      expect(logo?.element).toBe('[data-wizard="nav-logo"]');
+    });
+
+    it('auto-starts once per signed-in user, not once per browser', () => {
+      signIn('user-a');
+      const first = createDriver();
+      runWizard({ driver: first as unknown as Driver, steps: [previousStep] });
+      expect(first.drive).toHaveBeenCalledOnce();
+
+      const config = first.setConfig.mock.calls[0]?.[0] as { onDestroyed: () => void };
+      config.onDestroyed();
+
+      const again = createDriver();
+      runWizard({ driver: again as unknown as Driver, steps: [previousStep] });
+      expect(again.drive).not.toHaveBeenCalled();
+
+      const replay = createDriver();
+      runWizard({ driver: replay as unknown as Driver, force: true, steps: [previousStep] });
+      expect(replay.drive).toHaveBeenCalledOnce();
+
+      signIn('user-b');
+      const other = createDriver();
+      runWizard({ driver: other as unknown as Driver, steps: [previousStep] });
+      expect(other.drive).toHaveBeenCalledOnce();
     });
   });
 });

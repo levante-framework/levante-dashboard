@@ -73,12 +73,11 @@
 </template>
 
 <script setup lang="ts">
-import { hints } from 'driver.js/hints';
 import { storeToRefs } from 'pinia';
 import PvAvatar from 'primevue/avatar';
 import PvButton from 'primevue/button';
 import PvSelect from 'primevue/select';
-import { computed, nextTick, onMounted, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import useLogoutMutation from '@/composables/mutations/useLogoutMutation';
@@ -103,7 +102,6 @@ interface DropdownChangeEvent {
 }
 
 const authStore = useAuthStore();
-const { isUserSuperAdmin } = authStore;
 const { shouldUsePermissions, sites, userData } = storeToRefs(authStore);
 const levanteStore = useLevanteStore();
 const { wizardSteps } = storeToRefs(levanteStore);
@@ -152,30 +150,6 @@ const handleProfileChange = (e: DropdownChangeEvent): void => {
     logout();
   }
 };
-
-const wizardLinkHint = hints({
-  overlay: true,
-  hints: [
-    {
-      element: '[data-wizard="wizard-button"]',
-      popover: {
-        popoverClass: 'djs-levante-theme',
-        title: 'Page walkthroughs',
-        description:
-          "This button will appear on pages where there's an available walkthrough - just click it to get started.",
-        side: 'bottom',
-        align: 'end',
-      },
-    },
-  ],
-});
-
-onMounted(async () => {
-  if (isUserSuperAdmin()) {
-    await nextTick();
-    setTimeout(() => wizardLinkHint.show(), 1000);
-  }
-});
 </script>
 
 <style lang="scss">
