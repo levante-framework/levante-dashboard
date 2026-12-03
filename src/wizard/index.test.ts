@@ -1,3 +1,4 @@
+import { ROLES } from '@levante-framework/permissions-core';
 import { mount } from '@vue/test-utils';
 import type { Driver, DriveStep } from 'driver.js';
 import type { User } from 'firebase/auth';
@@ -51,6 +52,13 @@ function registerNextClick(element: string, onNextClick: OnNextClick) {
 
 function signIn(uid: string) {
   useAuthStore().firebaseUser = { adminFirebaseUser: { uid } as User };
+}
+
+function grantRole(role: string) {
+  const auth = useAuthStore();
+  auth.shouldUsePermissions = true;
+  auth.currentSite = 'site-1';
+  auth.userData = { roles: [{ siteId: 'site-1', role, siteName: 'Site 1' }] };
 }
 
 function run(driver: TestDriver, steps: Array<DriveStep>) {
@@ -660,6 +668,7 @@ describe('wizard steps', () => {
 
   describe('edit assignment step', () => {
     it('blocks the edit pencil only while that step is highlighting it', () => {
+      grantRole(ROLES.ADMIN);
       const driver = createDriver();
       run(driver, [
         { element: '[data-wizard="assignment-card"]', popover: { title: 'Status' } },
@@ -669,6 +678,103 @@ describe('wizard steps', () => {
       const [status, edit] = configuredSteps(driver);
       expect(status?.disableActiveInteraction).toBeUndefined();
       expect(edit?.disableActiveInteraction).toBe(true);
+    });
+  });
+
+  describe('permission levels', () => {
+    const groupsTour: Array<DriveStep> = [
+      {
+        element: '[data-wizard="nav-groups"]',
+        popover: {
+          title: 'Groups',
+          description:
+            'This page shows all the groups in this site and lets you create new ones. You need to create groups before you can add users or make assignments, so this is a good starting point.',
+        },
+      },
+      { element: '[data-wizard="create-group"]', popover: { title: 'Create a group' } },
+      { element: '[data-wizard="group-type"]', popover: { title: 'Choose a group type' } },
+      { element: '[data-wizard="create-group-parent-school"]', popover: { title: 'Classes need a specified school' } },
+      { element: '[data-wizard="group-name"]', popover: { title: 'Names must be unique' } },
+    ];
+
+    const assignmentsTour: Array<DriveStep> = [
+      {
+        element: '[data-wizard="assignment-card"]',
+        popover: {
+          title: 'Assignment status',
+          description:
+            'If creating or editing an assignment fails, you can try again. If it fails persistently, create a support ticket on Freshdesk for help.',
+        },
+      },
+      { element: '[data-wizard="edit-assignment"]', popover: { title: 'Edit an assignment' } },
+    ];
+
+    it('keeps creating groups and editing assignments for a site admin', () => {
+      grantRole(ROLES.SITE_ADMIN);
+      const driver = createDriver();
+      run(driver, [...groupsTour, ...assignmentsTour]);
+
+      const titles = configuredSteps(driver).map((step) => step.popover?.title);
+      expect(titles).toContain('Create a group');
+      expect(titles).toContain('Choose a group type');
+      expect(titles).toContain('Edit an assignment');
+      expect(configuredSteps(driver)[0]?.popover?.description).toContain('lets you create new ones');
+    });
+
+    it('drops creating groups for an admin, and keeps editing assignments', () => {
+      grantRole(ROLES.ADMIN);
+      const driver = createDriver();
+      run(driver, [...groupsTour, ...assignmentsTour]);
+
+      const titles = configuredSteps(driver).map((step) => step.popover?.title);
+      expect(titles).not.toContain('Create a group');
+      expect(titles).not.toContain('Choose a group type');
+      expect(titles).not.toContain('Classes need a specified school');
+      expect(titles).not.toContain('Names must be unique');
+      expect(titles).toContain('Edit an assignment');
+      expect(configuredSteps(driver)[0]?.popover?.description).toBe(
+        'This page shows all the groups in this site. Groups need to exist before users can be added or assignments can be made, so this is a good starting point.',
+      );
+    });
+
+    it('drops creating groups and editing assignments for a research assistant', () => {
+      grantRole(ROLES.RESEARCH_ASSISTANT);
+      const driver = createDriver();
+      run(driver, [
+        ...assignmentsTour,
+        {
+          element: '[data-wizard="nav-users"]',
+          popover: {
+            title: 'Add Users',
+            description:
+              'This page allows you to add users. Users must be added to an existing group—go back to create the relevant group(s) if needed.',
+          },
+        },
+        {
+          element: '[data-wizard="nav-users"]',
+          popover: {
+            title: 'Link Users',
+            description: 'This page allows you to link users. You must create groups and add users before linking.',
+          },
+        },
+        { element: '[data-wizard="add-researcher"]', popover: { title: 'Add a researcher' } },
+        { popover: { title: 'New researchers must set their own password' } },
+      ]);
+
+      const steps = configuredSteps(driver);
+      const titles = steps.map((step) => step.popover?.title);
+      expect(titles).not.toContain('Edit an assignment');
+      expect(titles).not.toContain('Add a researcher');
+      expect(titles).not.toContain('New researchers must set their own password');
+      expect(steps[0]?.popover?.description).toBe(
+        'If an assignment stays failed, create a support ticket on Freshdesk for help.',
+      );
+      expect(steps[1]?.popover?.description).toBe(
+        'This page allows you to add users. Users must be added to an existing group.',
+      );
+      expect(steps[2]?.popover?.description).toBe(
+        'This page allows you to link users. Groups and users need to exist before you can link them.',
+      );
     });
   });
 

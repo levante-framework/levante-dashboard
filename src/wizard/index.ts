@@ -1,3 +1,4 @@
+import { PermissionService, ROLES } from '@levante-framework/permissions-core';
 import { type Config, type Driver, type DriveStep, driver as driverjs } from 'driver.js';
 import { storeToRefs } from 'pinia';
 import { LEVANTE_TRANSLATIONS } from '@/constants/bucket';
@@ -31,6 +32,86 @@ const centerWelcomeStep = (step: DriveStep): DriveStep =>
 // Block that control only while this step is showing it.
 const lockEditAssignment = (step: DriveStep): DriveStep =>
   step.element === editAssignmentTarget ? { ...step, disableActiveInteraction: true } : step;
+
+// Same gates as the buttons. Create Group and Add Researcher use PermissionGuard, which shows the
+// control whenever the new permissions are off. The edit pencil checks the role directly, so it
+// stays hidden until the signed-in user is at least an admin.
+const permissions = new PermissionService();
+const createGroupTargets = new Set([
+  '[data-wizard="create-group"]',
+  '[data-wizard="group-type"]',
+  '[data-wizard="create-group-parent-school"]',
+  '[data-wizard="group-name"]',
+]);
+const addResearcherTarget = '[data-wizard="add-researcher"]';
+const newResearcherStep = 'New researchers must set their own password';
+
+const signedInRole = (): string | null => {
+  const auth = useAuthStore();
+  if (!auth.shouldUsePermissions || !auth.currentSite || !auth.userData?.roles) return null;
+  return permissions.getUserSiteRole(
+    { uid: auth.getUid() ?? '', email: '', roles: auth.userData.roles },
+    auth.currentSite,
+  );
+};
+
+const meetsRole = (required: (typeof ROLES)[keyof typeof ROLES]): boolean => {
+  const role = signedInRole();
+  return role ? permissions.hasMinimumRole(role, required) : false;
+};
+
+const canCreateGroup = (): boolean => !useAuthStore().shouldUsePermissions || meetsRole(ROLES.SITE_ADMIN);
+const canEditAssignment = (): boolean => meetsRole(ROLES.ADMIN);
+const canAddResearcher = (): boolean => !useAuthStore().shouldUsePermissions || meetsRole(ROLES.ADMIN);
+
+const withDescription = (step: DriveStep, description: string): DriveStep => ({
+  ...step,
+  popover: { ...step.popover, description },
+});
+
+const replaceDescription = (step: DriveStep, from: string, to: string): DriveStep => {
+  const description = step.popover?.description;
+  if (!description?.includes(from)) return step;
+  return withDescription(step, description.replace(from, to));
+};
+
+// The tour file is the same for every role. Drop steps for controls this role cannot use, and
+// reword the steps that would otherwise tell them to do that action.
+const stepForCurrentUser = (step: DriveStep): DriveStep | undefined => {
+  const element = typeof step.element === 'string' ? step.element : undefined;
+  if (element && createGroupTargets.has(element) && !canCreateGroup()) return undefined;
+  if (element === editAssignmentTarget && !canEditAssignment()) return undefined;
+  if ((element === addResearcherTarget || step.popover?.title === newResearcherStep) && !canAddResearcher()) {
+    return undefined;
+  }
+
+  let visible = step;
+  if (!canCreateGroup()) {
+    visible = replaceDescription(
+      visible,
+      ' and lets you create new ones. You need to create groups before you can add users or make assignments',
+      '. Groups need to exist before users can be added or assignments can be made',
+    );
+    visible = replaceDescription(
+      visible,
+      'Users must be added to an existing group—go back to create the relevant group(s) if needed.',
+      'Users must be added to an existing group.',
+    );
+    visible = replaceDescription(
+      visible,
+      'You must create groups and add users before linking.',
+      'Groups and users need to exist before you can link them.',
+    );
+  }
+  if (!canEditAssignment()) {
+    visible = replaceDescription(
+      visible,
+      'If creating or editing an assignment fails, you can try again. If it fails persistently, create a support ticket on Freshdesk for help.',
+      'If an assignment stays failed, create a support ticket on Freshdesk for help.',
+    );
+  }
+  return visible;
+};
 
 type DriveStepPopover = NonNullable<DriveStep['popover']>;
 type OnNextClick = NonNullable<DriveStepPopover['onNextClick']>;
@@ -311,10 +392,15 @@ export const runWizard = ({ config = {}, driver = driverjs(), force = false, ste
 
   const resolvedSteps = resolveWizardSteps(wizardSteps.value, steps, config.steps);
   if (!resolvedSteps) return;
+  const visibleSteps = resolvedSteps.flatMap((step) => {
+    const visible = stepForCurrentUser(step);
+    return visible ? [visible] : [];
+  });
+  if (!visibleSteps.length) return;
 
   driver.setConfig({
     ...defaultConfig,
-    steps: withNextActions(resolvedSteps).map(centerWelcomeStep).map(lockEditAssignment),
+    steps: withNextActions(visibleSteps).map(centerWelcomeStep).map(lockEditAssignment),
   });
 
   driver.drive();
