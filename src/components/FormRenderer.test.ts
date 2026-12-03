@@ -70,6 +70,7 @@ async function mountForm(
   saveDraft = vi.fn().mockResolvedValue(true),
   initialResponses?: Record<string, unknown>,
   extraFields: InformationFormField[] = [],
+  initialPageIndex?: number,
 ) {
   const wrapper = mount(FormRenderer, {
     props: {
@@ -78,6 +79,7 @@ async function mountForm(
       sectionInfo: SECTION_INFO,
       saveDraft,
       initialResponses,
+      ...(initialPageIndex === undefined ? {} : { initialPageIndex }),
     },
     global: {
       plugins: [PrimeVue],
@@ -121,7 +123,8 @@ describe('FormRenderer', () => {
     await startRecruitment(wrapper);
     expect(wrapper.text()).toContain('Recruitment');
     expect(wrapper.text()).toContain('Section 1 of 2');
-    expect(saveDraft).not.toHaveBeenCalled();
+    expect(saveDraft).toHaveBeenCalledTimes(1);
+    expect(saveDraft).toHaveBeenCalledWith({}, { silent: true, pageIndex: 1 });
 
     await setApproach(wrapper, ['convenience']);
     await wrapper.get('#site_02').setValue('email');
@@ -191,7 +194,7 @@ describe('FormRenderer', () => {
 
     expect(wrapper.text()).toContain('This field is required');
     expect(wrapper.text()).toContain('Section 1 of 2');
-    expect(saveDraft).not.toHaveBeenCalled();
+    expect(saveDraft).toHaveBeenCalledTimes(1);
   });
 
   it('blocks Save when Other is selected without a description', async () => {
@@ -206,7 +209,7 @@ describe('FormRenderer', () => {
 
     expect(wrapper.text()).toContain('This field is required');
     expect(wrapper.get('#site_15-other').classes()).toContain('p-invalid');
-    expect(saveDraft).not.toHaveBeenCalled();
+    expect(saveDraft).toHaveBeenCalledTimes(1);
   });
 
   it('blocks Save when Other description is only whitespace', async () => {
@@ -222,7 +225,7 @@ describe('FormRenderer', () => {
 
     expect(wrapper.text()).toContain('This field is required');
     expect(wrapper.get('#site_15-other').classes()).toContain('p-invalid');
-    expect(saveDraft).not.toHaveBeenCalled();
+    expect(saveDraft).toHaveBeenCalledTimes(1);
   });
 
   it('allows Next when a language is selected', async () => {
@@ -436,12 +439,16 @@ describe('FormRenderer', () => {
 
   it('does not advance after Next if the user went back during save', async () => {
     let finishSave: (ok: boolean) => void = () => {};
-    const saveDraft = vi.fn(
-      () =>
-        new Promise<boolean>((resolve) => {
-          finishSave = resolve;
-        }),
-    );
+    const saveDraft = vi
+      .fn()
+      .mockResolvedValueOnce(true)
+      .mockImplementationOnce(
+        () =>
+          new Promise<boolean>((resolve) => {
+            finishSave = resolve;
+          }),
+      )
+      .mockResolvedValue(true);
     const { wrapper } = await mountForm(saveDraft);
     await startRecruitment(wrapper);
     await setApproach(wrapper, ['convenience']);
@@ -476,7 +483,7 @@ describe('FormRenderer', () => {
   });
 
   it('advances Next only after a successful draft save', async () => {
-    const saveDraft = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const saveDraft = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     const { wrapper } = await mountForm(saveDraft);
     await startRecruitment(wrapper);
     await setApproach(wrapper, ['convenience']);
@@ -489,7 +496,7 @@ describe('FormRenderer', () => {
     await buttonByLabel(wrapper, 'Next').trigger('click');
     await flushPromises();
     expect(wrapper.text()).toContain('Section 2 of 2');
-    expect(saveDraft).toHaveBeenCalledTimes(2);
+    expect(saveDraft).toHaveBeenCalledTimes(3);
   });
 
   it('sends null for Other text after displayLogic hides it', async () => {
@@ -619,5 +626,82 @@ describe('FormRenderer', () => {
     expect(wrapper.text()).toContain('Size');
     expect(wrapper.text()).toContain('Section 2 of 2');
     expect(wrapper.text()).not.toContain('This field is required');
+  });
+
+  it('opens on the saved page and clamps a page past the end', async () => {
+    const { wrapper: saved } = await mountForm(vi.fn().mockResolvedValue(true), undefined, [], 1);
+    expect(saved.text()).toContain('Section 1 of 2');
+    expect(saved.text()).not.toContain('Please complete.');
+
+    const { wrapper: pastTheEnd } = await mountForm(vi.fn().mockResolvedValue(true), undefined, [], 9);
+    expect(pastTheEnd.text()).toContain('Section 2 of 2');
+    expect(buttonByLabel(pastTheEnd, 'Submit').exists()).toBe(true);
+  });
+
+  it('saves the page Next lands on, including the intro', async () => {
+    const { wrapper, saveDraft } = await mountForm();
+    await startRecruitment(wrapper);
+    expect(saveDraft).toHaveBeenCalledWith({}, { silent: true, pageIndex: 1 });
+
+    await setApproach(wrapper, ['convenience']);
+    await wrapper.get('#site_02').setValue('email');
+    await buttonByLabel(wrapper, 'Next').trigger('click');
+    await flushPromises();
+
+    expect(saveDraft.mock.calls.at(-1)).toEqual([
+      {
+        sampleApproach: ['convenience'],
+        sampleApproachOther: null,
+        siteRecruitment: 'email',
+      },
+      { silent: true, pageIndex: 2 },
+    ]);
+  });
+
+  it('saves the current page from Save', async () => {
+    const { wrapper, saveDraft } = await mountForm(vi.fn().mockResolvedValue(true), undefined, [], 1);
+    await setApproach(wrapper, ['convenience']);
+    await wrapper.get('#site_02').setValue('email');
+    await buttonByLabel(wrapper, 'Save').trigger('click');
+    await flushPromises();
+
+    expect(saveDraft.mock.calls.at(-1)).toEqual([
+      {
+        sampleApproach: ['convenience'],
+        sampleApproachOther: null,
+        siteRecruitment: 'email',
+      },
+      { pageIndex: 1 },
+    ]);
+  });
+
+  it('saves the page Previous returns to', async () => {
+    const { wrapper, saveDraft } = await mountForm();
+    await startRecruitment(wrapper);
+    await buttonByLabel(wrapper, 'Previous').trigger('click');
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Please complete.');
+    expect(saveDraft.mock.calls.at(-1)).toEqual([{}, { silent: true, pageIndex: 0 }]);
+  });
+
+  it('stays on the current page when Previous save fails', async () => {
+    const saveDraft = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    const { wrapper } = await mountForm(saveDraft);
+    await startRecruitment(wrapper);
+    await buttonByLabel(wrapper, 'Previous').trigger('click');
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Section 1 of 2');
+    expect(wrapper.text()).not.toContain('Please complete.');
+    expect(saveDraft).toHaveBeenCalledWith({}, { silent: true, pageIndex: 0 });
+  });
+
+  it('stays on the intro when its save fails', async () => {
+    const { wrapper, saveDraft } = await mountForm(vi.fn().mockResolvedValue(false));
+    await startRecruitment(wrapper);
+
+    expect(wrapper.text()).toContain('Please complete.');
+    expect(saveDraft).toHaveBeenCalledWith({}, { silent: true, pageIndex: 1 });
   });
 });

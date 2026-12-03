@@ -169,6 +169,55 @@ describe('SurveyFormPreview', () => {
     expect(wrapper.getComponent(FormRenderer).props('initialResponses')).toEqual(responses);
   });
 
+  it('passes the saved pageIndex to FormRenderer, including 0', () => {
+    mockQuery([{ formVersion: 'v1', status: 'draft', responses: {}, pageIndex: 0 }]);
+    const onFirstPage = mountPage().wrapper;
+    expect(onFirstPage.getComponent(FormRenderer).props('initialPageIndex')).toBe(0);
+
+    mockQuery([{ formVersion: 'v1', status: 'draft', responses: { siteRecruitment: 'email' }, pageIndex: 2 }]);
+    const onLaterPage = mountPage().wrapper;
+    expect(onLaterPage.getComponent(FormRenderer).props('initialPageIndex')).toBe(2);
+  });
+
+  it('does not pass a page when the saved response has no pageIndex', () => {
+    mockQuery([{ formVersion: 'v1', status: 'draft', responses: { siteRecruitment: 'email' } }]);
+
+    const wrapper = mountPage().wrapper;
+
+    expect(wrapper.getComponent(FormRenderer).props('initialPageIndex')).toBeUndefined();
+  });
+
+  it('sends the page Next and Save land on', async () => {
+    vi.mocked(surveyFormsRepository.saveOrgInformation).mockResolvedValue({
+      orgType: 'site',
+      orgId: 'district-1',
+      formVersion: 'v1',
+      status: 'draft',
+      path: 'districts/district-1/siteInformation/v1',
+    });
+    mockQuery([{ formVersion: 'v1', status: 'draft', responses: {} }]);
+
+    const wrapper = mountPage().wrapper;
+    await buttonByLabel(wrapper, 'Get started').trigger('click');
+    await flushPromises();
+
+    expect(surveyFormsRepository.saveOrgInformation).toHaveBeenCalledWith(
+      expect.objectContaining({ responses: {}, status: 'draft', pageIndex: 1 }),
+    );
+
+    await wrapper.get('#site_02').setValue('email');
+    await buttonByLabel(wrapper, 'Save').trigger('click');
+    await flushPromises();
+
+    expect(surveyFormsRepository.saveOrgInformation).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        status: 'draft',
+        pageIndex: 1,
+        responses: expect.objectContaining({ siteRecruitment: 'email' }),
+      }),
+    );
+  });
+
   it('does not prefill when there are no saved responses', () => {
     mockQuery([]);
 

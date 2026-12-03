@@ -230,7 +230,9 @@ const props = defineProps<{
   isSaving?: boolean;
   isComplete?: boolean;
   initialResponses?: Record<string, unknown>;
-  saveDraft: (values: Record<string, unknown>, options?: { silent?: boolean }) => Promise<boolean>;
+  /** Page to open on. Same number as `currentPageIndex`; omitted opens the first page. */
+  initialPageIndex?: number;
+  saveDraft: (values: Record<string, unknown>, options?: { silent?: boolean; pageIndex?: number }) => Promise<boolean>;
 }>();
 
 // `sectionInfo` arrives as an ordered array; index it by id for quick lookup.
@@ -416,7 +418,12 @@ const sections = computed<RenderedSection[]>(() => {
 const hasIntroPage = computed(() => Boolean(props.generalPrompt));
 const pageCount = computed(() => sections.value.length + (hasIntroPage.value ? 1 : 0));
 
-const currentPageIndex = ref(0);
+function clampPageIndex(index: number | undefined, count: number): number {
+  if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || count <= 0) return 0;
+  return Math.min(index, count - 1);
+}
+
+const currentPageIndex = ref(clampPageIndex(props.initialPageIndex, pageCount.value));
 
 watch(pageCount, (count) => {
   if (currentPageIndex.value > count - 1) {
@@ -529,22 +536,30 @@ function currentPageValues(): Record<string, unknown> {
 async function goNext() {
   if (!validateCurrentSection()) return;
   const pageIndex = currentPageIndex.value;
-  if (!isIntroPage.value) {
-    const didSave = await props.saveDraft(currentPageValues(), { silent: true });
-    if (!didSave) return;
-  }
+  const nextIndex = Math.min(pageIndex + 1, Math.max(pageCount.value - 1, 0));
+  const didSave = await props.saveDraft(isIntroPage.value ? {} : currentPageValues(), {
+    silent: true,
+    pageIndex: nextIndex,
+  });
+  if (!didSave) return;
   if (currentPageIndex.value !== pageIndex) return;
-  if (!isLastPage.value) currentPageIndex.value += 1;
+  if (!isLastPage.value) currentPageIndex.value = nextIndex;
 }
 
 async function onSave() {
   if (!validateCurrentSection()) return;
-  await props.saveDraft(currentPageValues());
+  await props.saveDraft(currentPageValues(), { pageIndex: currentPageIndex.value });
 }
 
-function goBack() {
+async function goBack() {
+  if (isFirstPage.value) return;
+  const pageIndex = currentPageIndex.value;
+  const previousIndex = pageIndex - 1;
+  const didSave = await props.saveDraft({}, { silent: true, pageIndex: previousIndex });
+  if (!didSave) return;
+  if (currentPageIndex.value !== pageIndex) return;
   clearAllFieldErrors();
-  if (!isFirstPage.value) currentPageIndex.value -= 1;
+  currentPageIndex.value = previousIndex;
 }
 
 function onSubmit() {
