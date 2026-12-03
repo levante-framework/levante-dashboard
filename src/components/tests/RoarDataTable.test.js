@@ -144,7 +144,7 @@ describe('RoarDataTable.vue', () => {
     expect(wrapper.find('.p-datatable-row-toggle-button').exists()).toBe(true);
   });
 
-  it('puts data-wizard="progress-row" on the expander toggle button', () => {
+  it('puts data-wizard="progress-row" on each body row', () => {
     const wrapper = mount(RoarDataTable, {
       ...mountOptions,
       props: {
@@ -156,10 +156,10 @@ describe('RoarDataTable.vue', () => {
       },
     });
 
-    const toggles = wrapper.findAll('[data-wizard="progress-row"]');
-    // The expander column is rendered for every row, so each row gets the attribute.
-    expect(toggles).toHaveLength(wrapper.findAll('.p-datatable-row-toggle-button').length);
-    expect(toggles[0].element.tagName).toBe('BUTTON');
+    const rows = wrapper.findAll('[data-wizard="progress-row"]');
+    expect(rows[0].element.tagName).toBe('TR');
+    expect(rows).toHaveLength(wrapper.findAll('.p-datatable-row-toggle-button').length);
+    expect(wrapper.find('.p-datatable-row-toggle-button').attributes('data-wizard')).toBeUndefined();
   });
 
   it('puts the column dataWizard on the route and event buttons', () => {

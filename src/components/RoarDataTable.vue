@@ -111,6 +111,7 @@
           scrollable
           :select-all="selectAll"
           :row-class="rowClass"
+          :pt="hasExpansion ? { bodyRow: { 'data-wizard': 'progress-row' } } : undefined"
           data-cy="roar-data-table"
           @select-all-change="onSelectAll"
           @row-select="onSelectionChange"
@@ -129,7 +130,6 @@
             header-style="background-color: var(--primary-color); border:none;"
             style="width: 3rem"
             :reorderable-column="false"
-            :pt="{ rowToggleButton: { 'data-wizard': 'progress-row' } }"
             frozen
           />
           <PvColumn
