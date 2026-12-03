@@ -140,16 +140,13 @@
               <span class="flex gap-2">
                 <PvRadioButton v-model="state.sequential" input-id="Yes" :value="true" />
                 <label for="Yes">Yes</label>
-
-                <div class="flex gap-2">
-                  <PvRadioButton
-                    v-model="state.sequential"
-                    data-cy="radio-button-not-sequential"
-                    input-id="No"
-                    :value="false"
-                  />
-                  <label for="No">No</label>
-                </div>
+                <PvRadioButton
+                  v-model="state.sequential"
+                  data-cy="radio-button-not-sequential"
+                  input-id="No"
+                  :value="false"
+                />
+                <label for="No">No</label>
               </span>
             </div>
             <small v-if="v$.sequential.$invalid && submitted" class="p-error mt-2"
