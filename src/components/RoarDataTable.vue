@@ -2,7 +2,7 @@
   <div v-if="!props.data">
     <SkeletonTable />
   </div>
-  <div v-else class="roar-data-table options-container">
+  <div v-else class="roar-data-table options-container" :data-wizard="dataWizard">
     <div class="flex justify-content-end mr-3 mt-2 button-container">
       <button
         v-if="props.showOptionsControl && shouldRenderToolbar"
@@ -70,6 +70,7 @@
             v-tooltip.bottom="'Export all rows to a CSV file.'"
             label="Export Whole Table"
             class="m-1 h-3rem bg-primary text-white border-none border-round text-sm hover:bg-red-900"
+            data-wizard="progress-export"
             @click="exportCSV(false)"
           />
         </span>
@@ -110,6 +111,7 @@
           scrollable
           :select-all="selectAll"
           :row-class="rowClass"
+          :pt="hasExpansion ? { bodyRow: { 'data-wizard': 'progress-row' } } : undefined"
           data-cy="roar-data-table"
           @select-all-change="onSelectAll"
           @row-select="onSelectionChange"
@@ -195,6 +197,7 @@
                     :icon="col.routeIcon"
                     style="color: black !important"
                     data-cy="route-button"
+                    :data-wizard="col.dataWizard"
                     size="small"
                   />
                 </router-link>
@@ -215,6 +218,7 @@
                     :aria-label="col.buttonTooltip"
                     :icon="col.buttonIcon"
                     data-cy="event-button"
+                    :data-wizard="col.dataWizard"
                     size="small"
                     @click="$emit(col.eventName, colData)"
                   />
@@ -475,6 +479,7 @@ const props = defineProps({
   rowClass: { type: Function, default: null },
   allowRowSelection: { type: Boolean, default: true },
   dataKey: { type: String, default: undefined },
+  dataWizard: { type: String, default: undefined },
 });
 
 const slots = useSlots();

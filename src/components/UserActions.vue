@@ -29,7 +29,8 @@
         :options="helpOptions"
         :optionValue="(o) => o.value"
         :optionLabel="(o) => o.label"
-        class="options-help --djs-options-help"
+        class="options-help"
+        data-wizard="help-menu"
         @change="handleHelpChange"
       >
         <template #value>
@@ -61,7 +62,8 @@
         v-if="shouldDisplayWizardBtn"
         severity="info"
         variant="outlined"
-        class="--djs-wizard-link wizard-link"
+        class="wizard-link"
+        data-wizard="wizard-button"
         @click="() => runWizard({ force: true })"
       >
         <i class="pi pi-sparkles"></i>
@@ -71,12 +73,11 @@
 </template>
 
 <script setup lang="ts">
-import { hints } from 'driver.js/hints';
 import { storeToRefs } from 'pinia';
 import PvAvatar from 'primevue/avatar';
 import PvButton from 'primevue/button';
 import PvSelect from 'primevue/select';
-import { computed, nextTick, onMounted, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import useLogoutMutation from '@/composables/mutations/useLogoutMutation';
@@ -101,7 +102,6 @@ interface DropdownChangeEvent {
 }
 
 const authStore = useAuthStore();
-const { isUserSuperAdmin } = authStore;
 const { shouldUsePermissions, sites, userData } = storeToRefs(authStore);
 const levanteStore = useLevanteStore();
 const { wizardSteps } = storeToRefs(levanteStore);
@@ -150,30 +150,6 @@ const handleProfileChange = (e: DropdownChangeEvent): void => {
     logout();
   }
 };
-
-const wizardLinkHint = hints({
-  overlay: true,
-  hints: [
-    {
-      element: '.--djs-wizard-link',
-      popover: {
-        popoverClass: 'djs-levante-theme',
-        title: 'Page walkthroughs',
-        description:
-          "This button will appear on pages where there's an available walkthrough - just click it to get started.",
-        side: 'bottom',
-        align: 'end',
-      },
-    },
-  ],
-});
-
-onMounted(async () => {
-  if (isUserSuperAdmin()) {
-    await nextTick();
-    setTimeout(() => wizardLinkHint.show(), 1000);
-  }
-});
 </script>
 
 <style lang="scss">
