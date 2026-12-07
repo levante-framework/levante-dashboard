@@ -210,6 +210,26 @@ describe('TaskUpsertDialog edit flow', () => {
     wrapper.unmount();
   });
 
+  it('leaves the selection empty and rejects submit for a legacy task without validUserTypes', async () => {
+    const wrapper = mount(TaskUpsertDialog, {
+      ...mountOptions,
+      props: {
+        visible: true,
+        task: createTask({ validUserTypes: undefined as unknown as SerializedTask['validUserTypes'] }),
+      },
+    });
+    await nextTick();
+
+    expect(userTypeSelect(wrapper).props('modelValue')).toBeNull();
+
+    await submit(wrapper);
+
+    expect(mutateAsync).not.toHaveBeenCalled();
+    expect(errorText(wrapper)).toBe('Select a valid user type.');
+
+    wrapper.unmount();
+  });
+
   it('preserves the seeded fields and sends the id when saving an unchanged task', async () => {
     const wrapper = mount(TaskUpsertDialog, {
       ...mountOptions,
