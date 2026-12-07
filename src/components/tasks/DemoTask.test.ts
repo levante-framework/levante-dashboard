@@ -173,7 +173,9 @@ describe('DemoTask', () => {
     const wrapper = await mountDemo('/demo/egma-math');
 
     expect(wrapper.text()).toContain('Matemáticas');
+    expect(wrapper.text()).toContain('Números');
     expect(wrapper.text()).toContain('Math');
+    expect(wrapper.text()).toContain('Numbers');
     expect(wrapper.text()).toContain('Spanish');
     expect(wrapper.text()).toContain('English');
 
@@ -186,5 +188,24 @@ describe('DemoTask', () => {
       {},
       expect.anything(),
     );
+  });
+
+  it('shows the variant name when several tiles share a language', async () => {
+    vi.mocked(getDocs).mockResolvedValue({
+      docs: [
+        variantDoc('en', 'en-US', 'North America'),
+        variantDoc('en-2', 'en', 'short'),
+        variantDoc('es', 'es-CO', 'Spanish'),
+      ],
+    } as never);
+
+    const wrapper = await mountDemo('/demo/egma-math?lng=en-US');
+
+    expect(wrapper.findAll('button')).toHaveLength(2);
+    expect(wrapper.text()).toContain('Math');
+    expect(wrapper.text()).toContain('Numbers');
+    expect(wrapper.text()).toContain('North America');
+    expect(wrapper.text()).toContain('short');
+    expect(wrapper.text()).not.toContain('Matemáticas');
   });
 });
