@@ -97,6 +97,16 @@ const routes: Array<RouteRecordRaw> = [
     },
   },
   {
+    path: '/demo/:taskId',
+    name: 'DemoTask',
+    component: () => import('../components/tasks/DemoTask.vue'),
+    props: true,
+    meta: {
+      pageTitle: 'Demo Task',
+      allowedRoles: ['*'],
+    },
+  },
+  {
     path: '/manage-tasks-variants',
     name: 'ManageTasksVariants',
     component: () => import('@/pages/ManageTasksVariants.vue'),
