@@ -56,18 +56,16 @@
       </div>
 
       <div class="flex flex-column gap-1">
-        <label for="task-user-types" class="text-sm font-medium text-gray-600"
-          >Valid user types <span class="text-red-500">*</span></label
+        <label for="task-user-type" class="text-sm font-medium text-gray-600"
+          >Valid user type <span class="text-red-500">*</span></label
         >
-        <PvMultiSelect
-          id="task-user-types"
-          v-model="form.validUserTypes"
+        <PvSelect
+          id="task-user-type"
+          v-model="form.validUserType"
           class="w-full"
-          display="chip"
           option-label="label"
           option-value="value"
           placeholder="Select who can be assigned this task"
-          :show-toggle-all="false"
           :options="USER_TYPE_OPTIONS"
         />
       </div>
@@ -97,7 +95,7 @@ import PvButton from 'primevue/button';
 import PvCheckbox from 'primevue/checkbox';
 import PvDialog from 'primevue/dialog';
 import PvInputText from 'primevue/inputtext';
-import PvMultiSelect from 'primevue/multiselect';
+import PvSelect from 'primevue/select';
 import PvTextarea from 'primevue/textarea';
 import { useToast } from 'primevue/usetoast';
 import { computed, reactive, ref, watch } from 'vue';
@@ -137,7 +135,7 @@ const form = reactive({
   image: '',
   archived: false,
   registered: false,
-  validUserTypes: [] as ValidUserType[],
+  validUserType: null as ValidUserType | null,
 });
 
 const isEdit = computed(() => Boolean(form.id));
@@ -155,7 +153,7 @@ watch(
       form.image = task.image ?? '';
       form.archived = task.archived === true;
       form.registered = task.registered === true;
-      form.validUserTypes = [...(task.validUserTypes ?? [])];
+      form.validUserType = task.validUserTypes?.[0] ?? null;
       return;
     }
     form.id = undefined;
@@ -164,7 +162,7 @@ watch(
     form.image = '';
     form.archived = false;
     form.registered = false;
-    form.validUserTypes = [];
+    form.validUserType = null;
   },
   { immediate: true },
 );
@@ -188,8 +186,8 @@ async function handleSubmit(): Promise<void> {
     return;
   }
 
-  if (!form.validUserTypes.length) {
-    errorMessage.value = 'Select at least one valid user type.';
+  if (!form.validUserType) {
+    errorMessage.value = 'Select a valid user type.';
     return;
   }
 
@@ -206,7 +204,7 @@ async function handleSubmit(): Promise<void> {
       image,
       archived: form.archived,
       registered: form.registered,
-      validUserTypes: form.validUserTypes,
+      validUserTypes: [form.validUserType],
     });
     toast.add({
       group: 'manage-tasks',

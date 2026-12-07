@@ -1,7 +1,7 @@
 import { mount, type VueWrapper } from '@vue/test-utils';
 import PvCheckbox from 'primevue/checkbox';
 import PrimeVue from 'primevue/config';
-import PvMultiSelect from 'primevue/multiselect';
+import PvSelect from 'primevue/select';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick, ref } from 'vue';
 import TaskUpsertDialog from '@/components/tasks/TaskUpsertDialog.vue';
@@ -45,13 +45,13 @@ const createTask = (overrides: Partial<SerializedTask> = {}): SerializedTask => 
   name: 'Matrix Reasoning',
   registered: true,
   updatedAt: '2024-01-02T00:00:00.000Z',
-  validUserTypes: ['child', 'teacher'],
+  validUserTypes: ['child'],
   ...overrides,
 });
 
 const registeredCheckbox = (wrapper: VueWrapper) => wrapper.findAllComponents(PvCheckbox)[0];
 const archivedCheckbox = (wrapper: VueWrapper) => wrapper.findAllComponents(PvCheckbox)[1];
-const multiSelect = (wrapper: VueWrapper) => wrapper.findComponent(PvMultiSelect);
+const userTypeSelect = (wrapper: VueWrapper) => wrapper.findComponent(PvSelect);
 const errorText = (wrapper: VueWrapper) => wrapper.find('.p-error').exists() && wrapper.find('.p-error').text();
 
 const fillRequiredFields = async (wrapper: VueWrapper) => {
@@ -60,8 +60,8 @@ const fillRequiredFields = async (wrapper: VueWrapper) => {
   await wrapper.find('#task-image').setValue('https://example.com/img.png');
 };
 
-const selectUserTypes = async (wrapper: VueWrapper, types: string[]) => {
-  multiSelect(wrapper).vm.$emit('update:modelValue', types);
+const selectUserType = async (wrapper: VueWrapper, type: string) => {
+  userTypeSelect(wrapper).vm.$emit('update:modelValue', type);
   await nextTick();
 };
 
@@ -76,13 +76,13 @@ beforeEach(() => {
 });
 
 describe('TaskUpsertDialog create flow', () => {
-  it('sends the full payload with registered, archived and the selected validUserTypes, and no id', async () => {
+  it('sends the full payload with registered, archived and the selected validUserType, and no id', async () => {
     const wrapper = mount(TaskUpsertDialog, { ...mountOptions, props: { visible: true, task: null } });
 
     await fillRequiredFields(wrapper);
     registeredCheckbox(wrapper).vm.$emit('update:modelValue', true);
     archivedCheckbox(wrapper).vm.$emit('update:modelValue', true);
-    multiSelect(wrapper).vm.$emit('update:modelValue', ['child', 'teacher']);
+    userTypeSelect(wrapper).vm.$emit('update:modelValue', 'teacher');
     await nextTick();
 
     await submit(wrapper);
@@ -94,7 +94,7 @@ describe('TaskUpsertDialog create flow', () => {
       image: 'https://example.com/img.png',
       archived: true,
       registered: true,
-      validUserTypes: ['child', 'teacher'],
+      validUserTypes: ['teacher'],
     });
     // No id on create — the backend derives it from the name.
     expect(mutateAsync.mock.calls[0][0]).not.toHaveProperty('id');
@@ -106,7 +106,7 @@ describe('TaskUpsertDialog create flow', () => {
     const wrapper = mount(TaskUpsertDialog, { ...mountOptions, props: { visible: true, task: null } });
 
     await fillRequiredFields(wrapper);
-    await selectUserTypes(wrapper, ['child']);
+    await selectUserType(wrapper, 'child');
     await submit(wrapper);
 
     expect(mutateAsync).toHaveBeenCalledWith(
@@ -122,7 +122,7 @@ describe('TaskUpsertDialog create flow', () => {
     await wrapper.find('#task-name').setValue('  Matrix Reasoning  ');
     await wrapper.find('#task-description').setValue('  A reasoning task  ');
     await wrapper.find('#task-image').setValue('  https://example.com/img.png  ');
-    await selectUserTypes(wrapper, ['child']);
+    await selectUserType(wrapper, 'child');
     await submit(wrapper);
 
     expect(mutateAsync).toHaveBeenCalledWith(
@@ -164,11 +164,11 @@ describe('TaskUpsertDialog validation', () => {
     const wrapper = mount(TaskUpsertDialog, { ...mountOptions, props: { visible: true, task: null } });
 
     await fillRequiredFields(wrapper);
-    // validUserTypes left empty
+    // validUserType left empty
     await submit(wrapper);
 
     expect(mutateAsync).not.toHaveBeenCalled();
-    expect(errorText(wrapper)).toBe('Select at least one valid user type.');
+    expect(errorText(wrapper)).toBe('Select a valid user type.');
 
     wrapper.unmount();
   });
@@ -180,7 +180,7 @@ describe('TaskUpsertDialog validation', () => {
     await wrapper.find('#task-name').setValue('***');
     await wrapper.find('#task-description').setValue('A reasoning task');
     await wrapper.find('#task-image').setValue('https://example.com/img.png');
-    await selectUserTypes(wrapper, ['child']);
+    await selectUserType(wrapper, 'child');
     await submit(wrapper);
 
     expect(mutateAsync).not.toHaveBeenCalled();
@@ -205,7 +205,7 @@ describe('TaskUpsertDialog edit flow', () => {
     expect((wrapper.find('#task-name').element as HTMLInputElement).value).toBe('Matrix Reasoning');
     expect(registeredCheckbox(wrapper).props('modelValue')).toBe(true);
     expect(archivedCheckbox(wrapper).props('modelValue')).toBe(true);
-    expect(multiSelect(wrapper).props('modelValue')).toEqual(['caregiver']);
+    expect(userTypeSelect(wrapper).props('modelValue')).toBe('caregiver');
 
     wrapper.unmount();
   });
@@ -213,7 +213,7 @@ describe('TaskUpsertDialog edit flow', () => {
   it('preserves the seeded fields and sends the id when saving an unchanged task', async () => {
     const wrapper = mount(TaskUpsertDialog, {
       ...mountOptions,
-      props: { visible: true, task: createTask({ registered: false, validUserTypes: ['child', 'teacher'] }) },
+      props: { visible: true, task: createTask({ registered: false, validUserTypes: ['teacher'] }) },
     });
     await nextTick();
 
@@ -223,7 +223,7 @@ describe('TaskUpsertDialog edit flow', () => {
       expect.objectContaining({
         id: 'matrix-reasoning',
         registered: false,
-        validUserTypes: ['child', 'teacher'],
+        validUserTypes: ['teacher'],
       }),
     );
 
@@ -270,7 +270,7 @@ describe('TaskUpsertDialog submit side-effects', () => {
     const wrapper = mount(TaskUpsertDialog, { ...mountOptions, props: { visible: true, task: null } });
 
     await fillRequiredFields(wrapper);
-    await selectUserTypes(wrapper, ['child']);
+    await selectUserType(wrapper, 'child');
     await submit(wrapper);
 
     expect(errorText(wrapper)).toBe('You do not have permission to perform this action.');
