@@ -330,7 +330,16 @@ const routes: Array<RouteRecordRaw> = [
     component: () => import('@/pages/SurveyFormPreview.vue'),
     meta: {
       pageTitle: 'Survey Form Preview',
-      allowedRoles: [ROLES.SUPER_ADMIN],
+      allowedRoles: [ROLES.SUPER_ADMIN, ROLES.SITE_ADMIN],
+    },
+  },
+  {
+    path: '/org-information/:formType?',
+    name: 'OrgInformationView',
+    component: () => import('@/pages/OrgInformationView.vue'),
+    meta: {
+      pageTitle: 'Site and school information',
+      allowedRoles: [ROLES.SUPER_ADMIN, ROLES.SITE_ADMIN],
     },
   },
 ];
