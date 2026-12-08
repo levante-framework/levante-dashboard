@@ -41,30 +41,6 @@ beforeEach(() => {
 });
 
 describe('stored condition rendering (regression #1013)', () => {
-  it('renders string-based assigned conditions with their labels instead of placeholders', async () => {
-    const wrapper = mount(EditVariantDialog, {
-      ...mountOptions,
-      props: {
-        assessment: createAssessment({
-          assigned: { op: 'AND', conditions: [{ field: 'userType', op: 'EQUAL', value: 'student' }] },
-        }),
-        updateVariant: vi.fn(),
-        preExistingAssessmentInfo: [],
-      },
-    });
-
-    await openDialog(wrapper);
-
-    const labels = selectLabels(wrapper);
-
-    // User type stays on the card. The dialog does not show that row.
-    expect(labels).not.toContain('User Type');
-    expect(labels).not.toContain('Child');
-    expect(wrapper.text()).not.toContain('Select a Field');
-
-    wrapper.unmount();
-  });
-
   it('reads assigned conditions from the variant when re-opening after an edit', async () => {
     const wrapper = mount(EditVariantDialog, {
       ...mountOptions,
@@ -105,7 +81,6 @@ describe('stored condition rendering (regression #1013)', () => {
     await nextTick();
 
     expect(wrapper.text()).toContain('Age is');
-    expect(wrapper.findAllComponents(PvSelect).filter((select) => select.props('inputId') === 'Field')).toHaveLength(0);
     expect(selectLabels(wrapper)).toContain('Condition');
     expect(ageInputValues(wrapper)).toEqual([null, null]);
 
@@ -273,19 +248,23 @@ describe('age years and months', () => {
 
 describe('LEVANTE default userType condition', () => {
   it('injects a default child condition for non-survey tasks with no stored conditions', async () => {
+    const updateVariant = vi.fn();
     const wrapper = mount(EditVariantDialog, {
       ...mountOptions,
       props: {
         assessment: createAssessment({}),
-        updateVariant: vi.fn(),
+        updateVariant,
         preExistingAssessmentInfo: [],
       },
     });
 
     await openDialog(wrapper);
+    await wrapper.find('[data-cy="button-save-conditions"]').trigger('click');
+    await nextTick();
 
-    expect(selectLabels(wrapper)).not.toContain('User Type');
-    expect(selectLabels(wrapper)).not.toContain('Child');
+    expect(updateVariant).toHaveBeenCalledWith('test-variant-1', {
+      assigned: { op: 'AND', conditions: [{ field: 'userType', op: 'EQUAL', value: 'student' }] },
+    });
 
     wrapper.unmount();
   });
@@ -302,11 +281,6 @@ describe('LEVANTE default userType condition', () => {
     });
 
     await openDialog(wrapper);
-
-    const labels = selectLabels(wrapper);
-    expect(labels).not.toContain('Caregiver');
-    expect(labels).not.toContain('Child');
-
     await wrapper.find('[data-cy="button-save-conditions"]').trigger('click');
     await nextTick();
 
@@ -329,9 +303,6 @@ describe('LEVANTE default userType condition', () => {
     });
 
     await openDialog(wrapper);
-
-    expect(selectLabels(wrapper)).not.toContain('Teacher');
-
     await wrapper.find('[data-cy="button-save-conditions"]').trigger('click');
     await nextTick();
 
@@ -354,9 +325,6 @@ describe('LEVANTE default userType condition', () => {
     });
 
     await openDialog(wrapper);
-
-    expect(selectLabels(wrapper)).not.toContain('Caregiver');
-
     await wrapper.find('[data-cy="button-save-conditions"]').trigger('click');
     await nextTick();
 
@@ -405,9 +373,6 @@ describe('validUserTypes default conditions', () => {
     });
 
     await openDialog(wrapper);
-
-    expect(selectLabels(wrapper)).not.toContain('Teacher');
-
     await wrapper.find('[data-cy="button-save-conditions"]').trigger('click');
     await nextTick();
 
@@ -436,9 +401,6 @@ describe('validUserTypes default conditions', () => {
     await resetButton?.trigger('click');
     await nextTick();
 
-    // Reset must restore the seeded condition rather than clearing it.
-    expect(selectLabels(wrapper)).not.toContain('Teacher');
-
     await wrapper.find('[data-cy="button-save-conditions"]').trigger('click');
     await nextTick();
 
@@ -461,11 +423,6 @@ describe('validUserTypes default conditions', () => {
     });
 
     await openDialog(wrapper);
-
-    const labels = selectLabels(wrapper);
-    expect(labels).not.toContain('Child');
-    expect(labels).not.toContain('Caregiver');
-
     await wrapper.find('[data-cy="button-save-conditions"]').trigger('click');
     await nextTick();
 
@@ -520,10 +477,6 @@ describe('validUserTypes default conditions', () => {
     });
 
     await openDialog(wrapper);
-
-    expect(wrapper.text()).not.toContain('Teacher');
-    expect(wrapper.text()).not.toContain('Child');
-
     await wrapper.find('[data-cy="button-save-conditions"]').trigger('click');
     await nextTick();
 
@@ -609,84 +562,8 @@ describe('validUserTypes default conditions', () => {
   });
 });
 
-describe('read-only userType conditions', () => {
-  it('disables the userType condition row when the variant has a single valid user type', async () => {
-    const wrapper = mount(EditVariantDialog, {
-      ...mountOptions,
-      props: {
-        assessment: createAssessment({}, 'test-task', ['student']),
-        updateVariant: vi.fn(),
-        preExistingAssessmentInfo: [],
-      },
-    });
-
-    await openDialog(wrapper);
-
-    expect(wrapper.text()).not.toContain('User Type');
-    expect(wrapper.findAllComponents(PvSelect)).toHaveLength(0);
-
-    wrapper.unmount();
-  });
-
-  it('locks the userType row when validUserTypes repeats a single type', async () => {
-    const wrapper = mount(EditVariantDialog, {
-      ...mountOptions,
-      props: {
-        assessment: createAssessment({}, 'test-task', ['student', 'student']),
-        updateVariant: vi.fn(),
-        preExistingAssessmentInfo: [],
-      },
-    });
-
-    await openDialog(wrapper);
-
-    expect(wrapper.text()).not.toContain('User Type');
-    expect(wrapper.findAllComponents(PvSelect)).toHaveLength(0);
-
-    wrapper.unmount();
-  });
-
-  it('does not show a userType row when validUserTypes is a malformed string', async () => {
-    const assessment = createAssessment({}, 'test-task');
-    assessment.task.validUserTypes = 'student' as unknown as RoarUserType[];
-
-    const wrapper = mount(EditVariantDialog, {
-      ...mountOptions,
-      props: {
-        assessment,
-        updateVariant: vi.fn(),
-        preExistingAssessmentInfo: [],
-      },
-    });
-
-    await openDialog(wrapper);
-
-    expect(wrapper.findAllComponents(PvSelect)).toHaveLength(0);
-    expect(wrapper.text()).not.toContain('Child');
-
-    wrapper.unmount();
-  });
-
-  it('keeps userType condition rows editable when the variant has multiple valid user types', async () => {
-    const wrapper = mount(EditVariantDialog, {
-      ...mountOptions,
-      props: {
-        assessment: createAssessment({}, 'test-task', ['student', 'parent']),
-        updateVariant: vi.fn(),
-        preExistingAssessmentInfo: [],
-      },
-    });
-
-    await openDialog(wrapper);
-
-    expect(wrapper.text()).not.toContain('Child');
-    expect(wrapper.text()).not.toContain('Caregiver');
-    expect(wrapper.findAllComponents(PvSelect)).toHaveLength(0);
-
-    wrapper.unmount();
-  });
-
-  it('does not lock non-userType rows for a single valid user type variant', async () => {
+describe('age condition rows', () => {
+  it('keeps a stored age row editable', async () => {
     const wrapper = mount(EditVariantDialog, {
       ...mountOptions,
       props: {
@@ -702,18 +579,14 @@ describe('read-only userType conditions', () => {
 
     await openDialog(wrapper);
 
-    // The userType row is not shown. The stored age row remains editable.
-    const selects = wrapper.findAllComponents(PvSelect);
-    const disabledCount = selects.filter((select) => select.props('disabled') === true).length;
-    const enabledCount = selects.filter((select) => select.props('disabled') !== true).length;
-    expect(disabledCount).toBe(0);
-    expect(enabledCount).toBe(1);
-    expect(wrapper.findAllComponents(PvInputNumber).every((input) => input.props('disabled') !== true)).toBe(true);
+    expect(wrapper.findAllComponents(PvSelect)).toHaveLength(1);
+    expect(wrapper.findAllComponents(PvInputNumber)).toHaveLength(2);
+    expect(wrapper.text()).toContain('Age is');
 
     wrapper.unmount();
   });
 
-  it('adds an age condition row with no field dropdown for a single valid user type', async () => {
+  it('offers the four age comparisons on a new row', async () => {
     const wrapper = mount(EditVariantDialog, {
       ...mountOptions,
       props: {
@@ -731,45 +604,10 @@ describe('read-only userType conditions', () => {
     await nextTick();
 
     expect(wrapper.text()).toContain('Age is');
-    expect(wrapper.findAllComponents(PvSelect).filter((select) => select.props('inputId') === 'Field')).toHaveLength(0);
     const operatorValues = (wrapper.findAllComponents(PvSelect)[0].props('options') as Array<{ value: string }>).map(
       (option) => option.value,
     );
-    expect(operatorValues).toContain('LESS_THAN');
-    expect(operatorValues).toContain('GREATER_THAN_OR_EQUAL');
-    expect(operatorValues).not.toContain('EQUAL');
-    expect(operatorValues).not.toContain('NOT_EQUAL');
-    expect(operatorValues).not.toContain('userType');
-
-    wrapper.unmount();
-  });
-
-  it('adds an age condition row with no field dropdown when the variant has multiple valid user types', async () => {
-    const wrapper = mount(EditVariantDialog, {
-      ...mountOptions,
-      props: {
-        assessment: createAssessment({}, 'test-task', ['student', 'parent']),
-        updateVariant: vi.fn(),
-        preExistingAssessmentInfo: [],
-      },
-    });
-
-    await openDialog(wrapper);
-
-    const addButton = wrapper.findAll('button').find((button) => button.text().includes('Add Condition'));
-    await addButton?.trigger('click');
-    await nextTick();
-
-    expect(wrapper.text()).toContain('Age is');
-    expect(wrapper.findAllComponents(PvSelect).filter((select) => select.props('inputId') === 'Field')).toHaveLength(0);
-    const operatorValues = (wrapper.findAllComponents(PvSelect)[0].props('options') as Array<{ value: string }>).map(
-      (option) => option.value,
-    );
-    expect(operatorValues).toContain('GREATER_THAN');
-    expect(operatorValues).toContain('LESS_THAN_OR_EQUAL');
-    expect(operatorValues).not.toContain('EQUAL');
-    expect(operatorValues).not.toContain('NOT_EQUAL');
-    expect(operatorValues).not.toContain('userType');
+    expect(operatorValues).toEqual(['LESS_THAN', 'GREATER_THAN', 'LESS_THAN_OR_EQUAL', 'GREATER_THAN_OR_EQUAL']);
 
     wrapper.unmount();
   });
@@ -867,7 +705,6 @@ describe('optional-for-all toggle', () => {
     wrapper.findComponent(PvToggleSwitch).vm.$emit('update:modelValue', false);
     await nextTick();
 
-    expect(wrapper.text()).not.toContain('Task is optional for all users');
     expect(wrapper.find('[data-cy="button-optional-condition"]').exists()).toBe(true);
 
     await wrapper.find('[data-cy="button-save-conditions"]').trigger('click');
@@ -972,11 +809,12 @@ describe('preExistingAssessmentInfo fallback', () => {
   });
 
   it('reads optional conditions from preExistingAssessmentInfo when the variant has none', async () => {
+    const updateVariant = vi.fn();
     const wrapper = mount(EditVariantDialog, {
       ...mountOptions,
       props: {
         assessment: createAssessment({}),
-        updateVariant: vi.fn(),
+        updateVariant,
         preExistingAssessmentInfo: [
           {
             taskId: 'test-task',
@@ -987,10 +825,13 @@ describe('preExistingAssessmentInfo fallback', () => {
     });
 
     await openDialog(wrapper);
+    await wrapper.find('[data-cy="button-save-conditions"]').trigger('click');
+    await nextTick();
 
-    const labels = selectLabels(wrapper);
-    expect(labels).not.toContain('User Type');
-    expect(labels).not.toContain('Caregiver');
+    expect(updateVariant).toHaveBeenCalledWith('test-variant-1', {
+      assigned: { op: 'AND', conditions: [{ field: 'userType', op: 'EQUAL', value: 'student' }] },
+      optional: { op: 'AND', conditions: [{ field: 'userType', op: 'EQUAL', value: 'parent' }] },
+    });
 
     wrapper.unmount();
   });

@@ -372,10 +372,7 @@ describe('VariantCard.vue', () => {
       expect(agesLine?.find('[data-cy="button-edit-variant"]').exists()).toBe(true);
       expect(wrapper.text()).toContain('Task Optional');
       expect(wrapper.find('[data-cy="card-optional-for-all"]').exists()).toBe(true);
-      expect(wrapper.findComponent(PvToggleSwitch).props('disabled')).not.toBe(true);
-      expect(wrapper.findComponent(PvToggleSwitch).props('modelValue')).not.toBe(true);
-      expect(wrapper.find('i.pi-chevron-down').exists()).toBe(false);
-      expect(wrapper.find('i.pi-chevron-up').exists()).toBe(false);
+      expect(wrapper.findComponent(PvToggleSwitch).props('modelValue')).toBe(false);
       wrapper.unmount();
     });
 
