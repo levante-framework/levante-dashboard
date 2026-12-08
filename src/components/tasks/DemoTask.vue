@@ -36,10 +36,11 @@ import {
   type DemoQuery,
   type DemoVariant,
   isExcludedDemoTask,
+  normalizeDemoLanguage,
   selectDemoVariants,
 } from '@/helpers/demoTask';
 import { logger } from '@/logger';
-import { findBestMatchingLocale, i18n, languageOptions, loadTranslations } from '@/translations/i18n';
+import { i18n, languageOptions, loadTranslations } from '@/translations/i18n';
 import firebaseJSON from '../../../firebase.json';
 
 interface RegisteredVariant extends DemoVariant {
@@ -66,6 +67,8 @@ const phase = ref<'loading' | 'missing' | 'error' | 'menu' | 'running' | 'finish
 const tiles = ref<DemoTile[]>([]);
 let isUnmounted = false;
 let demoTask: { run: () => Promise<void>; abort: () => void } | null = null;
+let loadingLogoParent: HTMLElement | null = null;
+let loadingLogoObserver: MutationObserver | null = null;
 
 function queryValue(value: DemoQuery[string]): string | undefined {
   if (typeof value === 'string') return value;
@@ -82,10 +85,17 @@ function routeQuery(): DemoQuery {
   return result;
 }
 
-function translationLocale(language: unknown): string {
-  if (typeof language !== 'string' || !language) return 'en-US';
-  if (Object.keys(languageOptions).length === 0) return language;
-  return findBestMatchingLocale(language);
+function translationLocale(language: unknown): string | null {
+  if (typeof language !== 'string' || !language.trim()) return null;
+  const normalized = normalizeDemoLanguage(language.trim());
+  if (normalized === 'all languages') return null;
+  const available = Object.keys(languageOptions);
+  if (available.length === 0) return language;
+  return available.find((locale) => locale.toLowerCase() === normalized) ?? null;
+}
+
+function tileLanguageKey(language: unknown): string {
+  return translationLocale(language) ?? (typeof language === 'string' ? language.trim().toLowerCase() : '');
 }
 
 function camelCaseTaskId(taskId: string): string {
@@ -99,7 +109,8 @@ function gameTabText(locale: string, suffix: 'Name' | 'Description'): string {
 
 function languageName(language: unknown): string {
   const locale = translationLocale(language);
-  return languageOptions[locale]?.languageMenu || (typeof language === 'string' ? language : '');
+  if (locale && languageOptions[locale]?.languageMenu) return languageOptions[locale].languageMenu;
+  return typeof language === 'string' ? language : '';
 }
 
 function demoDatabase() {
@@ -131,17 +142,25 @@ async function readRegisteredVariants(): Promise<{ image: string; variants: Regi
 }
 
 async function buildTiles(variants: RegisteredVariant[], image: string): Promise<DemoTile[]> {
-  const locales = [...new Set(variants.map((variant) => translationLocale(variant.params.language)))];
+  const locales = [
+    ...new Set(
+      variants.flatMap((variant) => {
+        const locale = translationLocale(variant.params.language);
+        return locale ? [locale] : [];
+      }),
+    ),
+  ];
   await Promise.all(locales.map((locale) => loadTranslations(locale)));
   if (isUnmounted) return [];
 
   return variants.map((variant) => {
     const locale = translationLocale(variant.params.language);
-    const sharedLanguage = variants.filter((item) => translationLocale(item.params.language) === locale).length > 1;
+    const key = tileLanguageKey(variant.params.language);
+    const sharedLanguage = variants.filter((item) => tileLanguageKey(item.params.language) === key).length > 1;
     return {
       id: variant.id,
-      name: gameTabText(locale, 'Name') || props.taskId,
-      description: gameTabText(locale, 'Description'),
+      name: locale ? gameTabText(locale, 'Name') || props.taskId : props.taskId,
+      description: locale ? gameTabText(locale, 'Description') : '',
       languageName: languageName(variant.params.language),
       variantName: variant.name,
       showVariantName: sharedLanguage,
@@ -151,8 +170,21 @@ async function buildTiles(variants: RegisteredVariant[], image: string): Promise
   });
 }
 
-function removeTaskLoadingLogo() {
-  document.getElementById('levante-logo-loading')?.parentElement?.remove();
+function clearLoadingLogo() {
+  loadingLogoObserver?.disconnect();
+  loadingLogoObserver = null;
+  loadingLogoParent?.remove();
+  loadingLogoParent = null;
+}
+
+function rememberLoadingLogo() {
+  const parent = document.getElementById('levante-logo-loading')?.parentElement;
+  if (!parent) return;
+  loadingLogoParent = parent;
+  loadingLogoObserver = new MutationObserver(() => {
+    if (!document.getElementById('levante-logo-loading')) clearLoadingLogo();
+  });
+  loadingLogoObserver.observe(parent, { childList: true });
 }
 
 async function launch(variant: RegisteredVariant) {
@@ -164,10 +196,14 @@ async function launch(variant: RegisteredVariant) {
     const gameParams = buildDemoGameParams(variant.params, routeQuery(), { dev, taskName: props.taskId });
     if (isUnmounted) return;
     demoTask = new TaskLauncher(null, gameParams, {}, logger);
-    await demoTask.run();
+    const pendingRun = demoTask.run();
+    rememberLoadingLogo();
+    await pendingRun;
+    clearLoadingLogo();
     if (!isUnmounted) phase.value = 'finished';
   } catch (error) {
-    removeTaskLoadingLogo();
+    clearLoadingLogo();
+    demoTask?.abort();
     if (isUnmounted) return;
     phase.value = 'error';
     logger.error(new Error('Failed to start demo task', { cause: error }), {
@@ -205,7 +241,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   isUnmounted = true;
-  removeTaskLoadingLogo();
+  clearLoadingLogo();
   demoTask?.abort();
 });
 </script>

@@ -16,7 +16,7 @@ export function isExcludedDemoTask(taskId: string): boolean {
   return (EXCLUDED_DEMO_TASKS as readonly string[]).includes(taskId);
 }
 
-function normalizeDemoLanguage(value: unknown): string {
+export function normalizeDemoLanguage(value: unknown): string {
   if (typeof value !== 'string') return '';
   const lower = value.toLowerCase();
   if (lower === 'en') return 'en-us';

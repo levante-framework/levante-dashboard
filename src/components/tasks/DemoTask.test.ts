@@ -152,6 +152,54 @@ describe('DemoTask', () => {
 
     expect(wrapper.text()).toContain('This demo could not be opened.');
     expect(document.getElementById('levante-logo-loading')).toBeNull();
+    expect(abort).toHaveBeenCalledOnce();
+  });
+
+  it('removes the loading container when the logo is hidden', async () => {
+    let parent: HTMLElement | null = null;
+    run.mockImplementation(async () => {
+      parent = document.createElement('div');
+      const logo = document.createElement('div');
+      logo.id = 'levante-logo-loading';
+      parent.appendChild(logo);
+      document.body.appendChild(parent);
+      await Promise.resolve();
+      logo.remove();
+      await Promise.resolve();
+    });
+    vi.mocked(getDocs).mockResolvedValue({
+      docs: [variantDoc('en', 'en', 'English')],
+    } as never);
+
+    const wrapper = await mountDemo('/demo/egma-math?lng=en');
+
+    expect(wrapper.text()).toContain('This demo is finished.');
+    expect(parent).not.toBeNull();
+    expect(document.body.contains(parent)).toBe(false);
+  });
+
+  it('removes the loading container when the page is left', async () => {
+    let parent: HTMLElement | null = null;
+    run.mockImplementation(
+      () =>
+        new Promise(() => {
+          parent = document.createElement('div');
+          const logo = document.createElement('div');
+          logo.id = 'levante-logo-loading';
+          parent.appendChild(logo);
+          document.body.appendChild(parent);
+        }),
+    );
+    vi.mocked(getDocs).mockResolvedValue({
+      docs: [variantDoc('en', 'en', 'English')],
+    } as never);
+
+    const wrapper = await mountDemo('/demo/egma-math?lng=en');
+    expect(document.body.contains(parent)).toBe(true);
+
+    wrapper.unmount();
+
+    expect(document.body.contains(parent)).toBe(false);
   });
 
   it('stops the task when the page is left', async () => {
@@ -207,5 +255,62 @@ describe('DemoTask', () => {
     expect(wrapper.text()).toContain('North America');
     expect(wrapper.text()).toContain('short');
     expect(wrapper.text()).not.toContain('Matemáticas');
+  });
+
+  it('does not label an unrecognized language as English', async () => {
+    vi.mocked(getDocs).mockResolvedValue({
+      docs: [variantDoc('all', 'all languages', 'Survey'), variantDoc('en', 'en-US', 'English short')],
+    } as never);
+
+    const wrapper = await mountDemo('/demo/egma-math');
+    const cards = wrapper.findAll('button');
+
+    expect(cards).toHaveLength(2);
+    expect(cards[0].text()).toContain('egma-math');
+    expect(cards[0].text()).toContain('all languages');
+    expect(cards[0].text()).not.toContain('Math');
+    expect(cards[0].text()).not.toContain('Numbers');
+    expect(cards[0].text()).not.toContain('English');
+    expect(cards[0].text()).not.toContain('Survey');
+    expect(cards[1].text()).toContain('Math');
+    expect(cards[1].text()).toContain('Numbers');
+    expect(cards[1].text()).toContain('English');
+    expect(cards[1].text()).not.toContain('English short');
+    expect(vi.mocked(i18nModule.loadTranslations).mock.calls.map((call) => call[0])).toEqual(['en-US']);
+  });
+
+  it('maps a legacy es variant to es-CO', async () => {
+    for (const key of Object.keys(languageOptions)) delete languageOptions[key];
+    languageOptions['es-AR'] = { languageMenu: 'Spanish (Argentina)', languageTaskPicker: 'Spanish (Argentina)' };
+    languageOptions['es-CO'] = { languageMenu: 'Spanish (Colombia)', languageTaskPicker: 'Spanish (Colombia)' };
+    i18n.global.setLocaleMessage('es-AR', {
+      gameTabs: { egmaMathName: 'Argentina', egmaMathDescription: 'Buenos Aires' },
+    });
+    i18n.global.setLocaleMessage('es-CO', {
+      gameTabs: { egmaMathName: 'Colombia', egmaMathDescription: 'Bogotá' },
+    });
+    vi.mocked(getDocs).mockResolvedValue({
+      docs: [
+        variantDoc('legacy', 'es', 'legacy'),
+        variantDoc('ar', 'es-AR', 'argentina'),
+        variantDoc('mx', 'es-MX', 'mexico'),
+      ],
+    } as never);
+
+    const wrapper = await mountDemo('/demo/egma-math');
+    const cards = wrapper.findAll('button');
+
+    expect(cards).toHaveLength(3);
+    expect(cards[0].text()).toContain('Colombia');
+    expect(cards[0].text()).toContain('Bogotá');
+    expect(cards[0].text()).toContain('Spanish (Colombia)');
+    expect(cards[0].text()).not.toContain('Argentina');
+    expect(cards[1].text()).toContain('Argentina');
+    expect(cards[1].text()).toContain('Spanish (Argentina)');
+    expect(cards[2].text()).toContain('egma-math');
+    expect(cards[2].text()).toContain('es-MX');
+    expect(cards[2].text()).not.toContain('Argentina');
+    expect(cards[2].text()).not.toContain('Colombia');
+    expect(vi.mocked(i18nModule.loadTranslations).mock.calls.map((call) => call[0])).toEqual(['es-CO', 'es-AR']);
   });
 });
