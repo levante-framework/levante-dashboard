@@ -504,6 +504,36 @@ describe('validUserTypes default conditions', () => {
     wrapper.unmount();
   });
 
+  it('ignores a malformed string validUserTypes and falls back to the task-id default', async () => {
+    const updateVariant = vi.fn();
+    // teacher-survey defaults to teacher; a string must not be read as student.
+    const assessment = createAssessment({}, 'teacher-survey');
+    assessment.task.validUserTypes = 'student' as unknown as RoarUserType[];
+
+    const wrapper = mount(EditVariantDialog, {
+      ...mountOptions,
+      props: {
+        assessment,
+        updateVariant,
+        preExistingAssessmentInfo: [],
+      },
+    });
+
+    await openDialog(wrapper);
+
+    expect(wrapper.text()).not.toContain('Teacher');
+    expect(wrapper.text()).not.toContain('Child');
+
+    await wrapper.find('[data-cy="button-save-conditions"]').trigger('click');
+    await nextTick();
+
+    expect(updateVariant).toHaveBeenCalledWith('test-variant-1', {
+      assigned: { op: 'AND', conditions: [{ field: 'userType', op: 'EQUAL', value: 'teacher' }] },
+    });
+
+    wrapper.unmount();
+  });
+
   it('round-trips multiple stored userType conditions back out with op OR', async () => {
     const updateVariant = vi.fn();
     const wrapper = mount(EditVariantDialog, {
@@ -612,6 +642,27 @@ describe('read-only userType conditions', () => {
 
     expect(wrapper.text()).not.toContain('User Type');
     expect(wrapper.findAllComponents(PvSelect)).toHaveLength(0);
+
+    wrapper.unmount();
+  });
+
+  it('does not show a userType row when validUserTypes is a malformed string', async () => {
+    const assessment = createAssessment({}, 'test-task');
+    assessment.task.validUserTypes = 'student' as unknown as RoarUserType[];
+
+    const wrapper = mount(EditVariantDialog, {
+      ...mountOptions,
+      props: {
+        assessment,
+        updateVariant: vi.fn(),
+        preExistingAssessmentInfo: [],
+      },
+    });
+
+    await openDialog(wrapper);
+
+    expect(wrapper.findAllComponents(PvSelect)).toHaveLength(0);
+    expect(wrapper.text()).not.toContain('Child');
 
     wrapper.unmount();
   });

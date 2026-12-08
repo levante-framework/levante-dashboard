@@ -484,7 +484,7 @@ const seedDefaultUserTypeConditions = (): void => {
   };
 
   const validUserTypes = props.assessment.task?.validUserTypes;
-  if (validUserTypes?.length) {
+  if (Array.isArray(validUserTypes) && validUserTypes.length) {
     validUserTypes.forEach(pushConditionIfMissing);
     return;
   }

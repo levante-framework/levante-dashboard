@@ -28,9 +28,11 @@ const mockAuthStore = reactive({
   isFirekitInit: vi.fn(() => true),
 });
 
+const routerPush = vi.fn();
+
 vi.mock('vue-router', () => ({
   useRouter: () => ({
-    push: vi.fn(),
+    push: routerPush,
     go: vi.fn(),
   }),
 }));
@@ -119,7 +121,7 @@ describe('TaskSRE.vue', () => {
     });
 
     it('should start the task when selectedAssignment is present', async () => {
-      selectedAssignmentRef.value = { id: 'assignment-1' };
+      selectedAssignmentRef.value = { id: 'assignment-1', assessments: [{ taskId: 'sre' }] };
 
       const wrapper = await mountTaskSRE();
 
@@ -142,7 +144,7 @@ describe('TaskSRE.vue', () => {
 
       expect(startAssessment).not.toHaveBeenCalled();
 
-      selectedAssignmentRef.value = { id: 'assignment-1' };
+      selectedAssignmentRef.value = { id: 'assignment-1', assessments: [{ taskId: 'sre' }] };
       await flushPromises();
 
       expect(startAssessment).toHaveBeenCalledWith('assignment-1', 'sre', expect.any(String));
@@ -157,8 +159,27 @@ describe('TaskSRE.vue', () => {
       wrapper.unmount();
     });
 
+    it('returns home without starting when this task is already complete', async () => {
+      selectedAssignmentRef.value = {
+        id: 'assignment-1',
+        assessments: [{ taskId: 'sre', completedOn: '2026-11-23T16:12:20.904Z' }],
+      };
+
+      const wrapper = await mountTaskSRE();
+
+      expect(startAssessment).not.toHaveBeenCalled();
+      expect(routerPush).toHaveBeenCalledWith({ name: 'Home' });
+      expect(mockAssignmentsStore.setHomeRefresh).toHaveBeenCalled();
+      expect(logger.capture).toHaveBeenCalledWith('Task already complete', {
+        administrationId: 'assignment-1',
+        taskId: 'sre',
+      });
+      expect(logger.error).not.toHaveBeenCalled();
+      wrapper.unmount();
+    });
+
     it('should not record a launch before the game renders', async () => {
-      selectedAssignmentRef.value = { id: 'assignment-1' };
+      selectedAssignmentRef.value = { id: 'assignment-1', assessments: [{ taskId: 'sre' }] };
 
       const wrapper = await mountTaskSRE();
 
