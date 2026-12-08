@@ -1,8 +1,9 @@
 <template>
   <PvButton
+    v-if="showTrigger"
     class="surface-hover border-1 border-300 border-circle hover:bg-primary p-0 m-2"
     data-cy="button-edit-variant"
-    @click="isVisible = true"
+    @click="open"
   >
     <i class="pi pi-pencil text-primary hover:text-white-alpha-90 p-2" style="font-size: 1rem"></i>
   </PvButton>
@@ -25,7 +26,7 @@
           </div>
         </div>
         <div v-if="variantDisplayName" class="gap-2">
-          <div class="text-sm font-light uppercase text-gray-500">Variant Name</div>
+          <div class="text-sm font-light uppercase text-gray-500">Language</div>
           <div class="text-xl">
             {{ variantDisplayName }}
           </div>
@@ -37,67 +38,104 @@
     </div>
     <div class="flex flex-column w-full my-2 gap-2">
       <div class="card p-fluid bg-gray-100 p-3">
-        <div class="text-lg font-normal text-gray-500 uppercase mb-2">Assigned Conditions</div>
-        <div
-          v-if="assignedConditions.length > 0"
-          class="flex flex-row flex-wrap justify-content-around align-content-center w-full font-semibold uppercase pr-6"
-        >
-          <p>Field</p>
-          <p>Condition</p>
-          <p>Value</p>
+        <div class="text-lg font-normal text-gray-500 mb-1">Assignment</div>
+        <p class="text-sm text-gray-600 mt-0 mb-3">
+          By default, all users in assigned groups are given each task. Use "Add Condition" to assign the task only to
+          users in certain age ranges.
+        </p>
+        <template v-for="(condition, index) in assignedConditions" :key="index">
+        <div v-if="condition.field !== 'userType'" class="flex gap-2 align-items-center params-container mb-2">
+          <span class="font-semibold white-space-nowrap">Age is</span>
+          <PvSelect
+            v-model="condition.op"
+            :options="computedConditionOptions(condition.field, condition.op)"
+            optionLabel="label"
+            optionValue="value"
+            class="w-16rem"
+            placeholder="Condition"
+            inputId="Condition"
+          />
+          <div class="flex gap-2 flex-1">
+            <PvInputNumber
+              :model-value="ageParts(condition).years"
+              :min="0"
+              :step="1"
+              :max-fraction-digits="0"
+              :use-grouping="false"
+              placeholder="Years"
+              class="w-full"
+              data-cy="input-age-years"
+              @update:model-value="(years) => setAgeYears(condition, years)"
+            />
+            <PvInputNumber
+              :model-value="ageParts(condition).months"
+              :min="0"
+              :max="11"
+              :step="1"
+              :max-fraction-digits="0"
+              :use-grouping="false"
+              placeholder="Months"
+              class="w-full"
+              data-cy="input-age-months"
+              @update:model-value="(months) => setAgeMonths(condition, months)"
+            />
+          </div>
+          <PvButton
+            icon="pi pi-trash"
+            text
+            class="bg-primary text-white border-round border-none hover:bg-red-900 flex-shrink-0"
+            @click="removeCondition(assignedConditions, index)"
+          />
         </div>
-        <!--
-          TODO: Today every task is backfilled w/ exactly one valid user type, so its seeded
-          userType condition is locked and non-removable (see isUserTypeConditionLocked) and
-          this empty state can't actually render. We keep it because tasks with multiple valid
-          user types are coming, and those rows aren't locked today, so the assigned group
-          could be emptied. The eventual goal is to support multiple valid user types while
-          still guaranteeing at least one userType condition on an assigned task; enforcing
-          that invariant is out of scope for PR 1113.
-        -->
-        <div
-          v-if="assignedConditions.length == 0"
-          class="flex flex-column align-items-center justify-content-center py-2 gap-2"
-        >
-          <div class="text-xl uppercase font-bold">No Conditions Added</div>
-          <div class="text-sm uppercase text-gray-700">
-            Task will be
-            <PvTag severity="warning" class="mx-1">ASSIGNED</PvTag>
-            to all users in the selected group
+        </template>
+
+        <div class="flex flex-row-reverse justify-content-between align-items-center">
+          <div class="mt-2 flex">
+            <PvButton
+              label="Add Condition"
+              icon="pi pi-plus mr-2"
+              class="bg-primary text-white border-none border-round p-2 hover:bg-red-900"
+              data-cy="button-assigned-condition"
+              @click="addAssignedCondition"
+            />
           </div>
         </div>
-        <!-- ASSIGNED CONDITIONS  -->
-        <div v-for="(condition, index) in assignedConditions" :key="index">
-          <div class="flex gap-2 align-content-start flex-grow-0 params-container mb-2">
-            <div class="flex flex-row flex-wrap justify-content-between align-content-center gap-2 w-full">
-              <PvSelect
-                :model-value="ageFieldValue(condition.field)"
-                :options="fieldOptionsForCondition(condition)"
-                optionLabel="label"
-                optionValue="value"
-                class="w-full"
-                placeholder="Select a Field"
-                inputId="Field"
-                :disabled="isUserTypeConditionLocked(condition)"
-                @update:model-value="(field) => handleFieldChange(assignedConditions, index, field)"
+      </div>
+      <!-- OPTIONAL CONDITIONS -->
+      <div>
+        <div class="mt-2 flex flex-column gap-2">
+          <div class="card p-fluid bg-gray-100 p-3">
+            <div class="text-lg font-normal text-gray-500 mb-1">Optionality</div>
+            <p class="text-sm text-gray-600 mt-0 mb-3">
+              By default, if presentation is sequential, a task is not optional. Add conditions here to allow users that
+              meet these conditions to skip the task in sequential presentation. To make the task optional for all
+              users, turn on Optional for all.
+            </p>
+            <div class="optional-for-all flex align-items-center gap-2 mb-2">
+              <span class="text-sm text-gray-600">Optional for all</span>
+              <PvToggleSwitch
+                :model-value="isOptionalForAll"
+                data-cy="switch-optional-for-everyone"
+                @update:model-value="setOptionalForAll"
               />
             </div>
-
-            <div class="flex flex-row flex-wrap justify-content-between align-content-center gap-2 w-full">
+            <p v-if="isOptionalForAll" class="text-sm text-gray-600 m-0">
+              Task is optional for all users. To use conditions, toggle this off
+            </p>
+            <template v-if="!isOptionalForAll">
+            <template v-for="(condition, index) in optionalConditions" :key="index">
+            <div v-if="condition.field !== 'userType'" class="flex gap-2 align-items-center params-container mb-2">
+              <span class="font-semibold white-space-nowrap">Age is</span>
               <PvSelect
                 v-model="condition.op"
-                :options="computedConditionOptions(condition.field)"
+                :options="computedConditionOptions(condition.field, condition.op)"
                 optionLabel="label"
                 optionValue="value"
-                class="w-full"
+                class="w-16rem"
                 placeholder="Condition"
                 inputId="Condition"
-                :disabled="isUserTypeConditionLocked(condition)"
               />
-            </div>
-
-            <div class="flex flex-row flex-wrap justify-content-between align-content-center gap-2 w-full">
-              <div v-if="isAgeField(condition.field)" class="flex gap-2 w-full">
+              <div class="flex gap-2 flex-1">
                 <PvInputNumber
                   :model-value="ageParts(condition).years"
                   :min="0"
@@ -122,165 +160,22 @@
                   @update:model-value="(months) => setAgeMonths(condition, months)"
                 />
               </div>
-              <PvSelect
-                v-else
-                v-model="condition.value"
-                :options="computedValueOptions(condition.field)"
-                optionLabel="label"
-                optionValue="value"
-                class="w-full"
-                placeholder="Value"
-                :disabled="isUserTypeConditionLocked(condition)"
+              <PvButton
+                icon="pi pi-trash"
+                text
+                class="bg-primary text-white border-round border-none hover:bg-red-900 flex-shrink-0"
+                @click="removeCondition(optionalConditions, index)"
               />
             </div>
+            </template>
+            </template>
 
-            <PvButton
-              icon="pi pi-trash"
-              text
-              class="bg-primary text-white w-2 border-round border-none hover:bg-red-900"
-              :disabled="isUserTypeConditionLocked(condition)"
-              @click="removeCondition(assignedConditions, index)"
-            />
-          </div>
-        </div>
-
-        <div class="flex flex-row-reverse justify-content-between align-items-center">
-          <div class="mt-2 flex">
-            <PvButton
-              label="Add Condition"
-              icon="pi pi-plus mr-2"
-              class="bg-primary text-white border-none border-round p-2 hover:bg-red-900"
-              data-cy="button-assigned-condition"
-              @click="addAssignedCondition"
-            />
-          </div>
-        </div>
-      </div>
-      <!-- OPTIONAL CONDITIONS -->
-      <div>
-        <div class="mt-2 flex flex-column gap-2">
-          <div class="card p-fluid bg-gray-100 p-3">
-            <div class="text-lg font-normal text-gray-500 uppercase mb-2">Optional Conditions</div>
-            <div
-              v-if="optionalConditions.length > 0"
-              class="flex flex-row flex-wrap justify-content-around align-content-center w-full font-semibold uppercase pr-6"
-            >
-              <p>Field</p>
-              <p>Condition</p>
-              <p>Value</p>
-            </div>
-            <div
-              v-if="optionalConditions.length == 0"
-              class="flex flex-column align-items-center justify-content-center py-2 gap-2"
-            >
-              <div class="text-xl uppercase font-bold">No Conditions Added</div>
-              <div v-if="isOptionalForAll" class="text-sm text-gray-700 text-center">
-                If this assignment is sequential, users will be able to move past this task without completing it.
-                <br />
-                To require users to complete this task before moving on, make the task required.
-              </div>
-              <div v-else class="text-sm text-gray-700 text-center">
-                If this assignment is sequential, users will be required to complete this task before moving on to other
-                tasks by default.
-                <br />
-                To allow users to move past this task without completing it, make the task optional.
-              </div>
-            </div>
-
-            <div v-for="(condition, index) in optionalConditions" :key="index">
-              <div class="flex gap-2 align-content-start flex-grow-0 params-container mb-2">
-                <div class="flex flex-row flex-wrap justify-content-between align-content-center gap-2 w-full">
-                  <PvSelect
-                    :model-value="ageFieldValue(condition.field)"
-                    :options="fieldOptionsForCondition(condition)"
-                    optionLabel="label"
-                    optionValue="value"
-                    class="w-full"
-                    placeholder="Select a Field"
-                    inputId="Field"
-                    :disabled="isUserTypeConditionLocked(condition)"
-                    @update:model-value="(field) => handleFieldChange(optionalConditions, index, field)"
-                  />
-                </div>
-
-                <div class="flex flex-row flex-wrap justify-content-between align-content-center gap-2 w-full">
-                  <PvSelect
-                    v-model="condition.op"
-                    :options="computedConditionOptions(condition.field)"
-                    optionLabel="label"
-                    optionValue="value"
-                    class="w-full"
-                    placeholder="Condition"
-                    inputId="Condition"
-                    :disabled="isUserTypeConditionLocked(condition)"
-                  />
-                </div>
-
-                <div class="flex flex-row flex-wrap justify-content-between align-content-center gap-2 w-full">
-                  <div v-if="isAgeField(condition.field)" class="flex gap-2 w-full">
-                    <PvInputNumber
-                      :model-value="ageParts(condition).years"
-                      :min="0"
-                      :step="1"
-                      :max-fraction-digits="0"
-                      :use-grouping="false"
-                      placeholder="Years"
-                      class="w-full"
-                      data-cy="input-age-years"
-                      @update:model-value="(years) => setAgeYears(condition, years)"
-                    />
-                    <PvInputNumber
-                      :model-value="ageParts(condition).months"
-                      :min="0"
-                      :max="11"
-                      :step="1"
-                      :max-fraction-digits="0"
-                      :use-grouping="false"
-                      placeholder="Months"
-                      class="w-full"
-                      data-cy="input-age-months"
-                      @update:model-value="(months) => setAgeMonths(condition, months)"
-                    />
-                  </div>
-                  <PvSelect
-                    v-else
-                    v-model="condition.value"
-                    :options="computedValueOptions(condition.field)"
-                    optionLabel="label"
-                    optionValue="value"
-                    class="w-full"
-                    placeholder="Value"
-                    :disabled="isUserTypeConditionLocked(condition)"
-                  />
-                </div>
-
-                <PvButton
-                  icon="pi pi-trash"
-                  text
-                  class="bg-primary text-white w-2 border-round border-none hover:bg-red-900"
-                  :disabled="isUserTypeConditionLocked(condition)"
-                  @click="removeCondition(optionalConditions, index)"
-                />
-              </div>
-            </div>
-
-            <div class="flex flex-row justify-content-between align-items-center">
-              <div class="flex flex-row justify-content-end align-items-center gap-2 mr-2">
-                <div class="uppercase text-md font-bold text-gray-600">
-                  Make Task Optional For All Assigned Users
-                </div>
-                <PvToggleSwitch
-                  v-model="isOptionalForAll"
-                  data-cy="switch-optional-for-everyone"
-                  @update:model-value="handleOptionalForAllSwitch"
-                />
-              </div>
+            <div v-if="!isOptionalForAll" class="flex flex-row-reverse align-items-center">
               <div class="mt-2 flex gap-2">
                 <PvButton
-                  label="AddCondition"
+                  label="Add Condition"
                   icon="pi pi-plus mr-2"
                   class="bg-primary text-white border-none border-round p-2 hover:bg-red-900"
-                  :disabled="isOptionalForAll === true"
                   data-cy="button-optional-condition"
                   @click="addOptionalCondition"
                 />
@@ -291,11 +186,6 @@
       </div>
       <PvDivider />
       <div class="flex flex-column align-items-center gap-1 mx-2">
-        <div v-if="isOptionalForAllAndOptionalConditionsPresent" class="text-sm">
-          <PvTag icon="pi pi-info-circle" severity="info">
-            Making the task optional for all will override any optional conditions you have added.
-          </PvTag>
-        </div>
         <div v-if="errorSubmitText.length > 0" class="text-sm">
           <PvTag icon="pi pi-exclamation-triangle" severity="error" class="bg-transparent text-red-600">{{
             errorSubmitText
@@ -333,7 +223,7 @@ import PvInputNumber from 'primevue/inputnumber';
 import PvSelect from 'primevue/select';
 import PvTag from 'primevue/tag';
 import PvToggleSwitch from 'primevue/toggleswitch';
-import { computed, onMounted, ref, toRaw } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { resolveVariantDisplayName } from '@/helpers';
 import { getFallbackUserTypeForTask } from '@/helpers/userType';
 import type { Condition, ConditionsStructure } from '@/types/assignmentConditions';
@@ -342,11 +232,6 @@ import type { RoarUserType } from '@/types/userType';
 // +-------+
 // | Types |
 // +-------+
-interface FieldOption {
-  label: string;
-  value: string;
-}
-
 interface ConditionOption {
   label: string;
   value: string;
@@ -381,31 +266,31 @@ interface Props {
   assessment: Assessment;
   updateVariant: (id: string, conditions: ConditionsStructure) => void;
   preExistingAssessmentInfo?: PreExistingAssessmentInfo[];
+  showTrigger?: boolean;
 }
-
-// +-----------+
-// | Constants |
-// +-----------+
-const FIELD_OPTIONS: FieldOption[] = [
-  { label: 'User Type', value: 'userType' },
-  { label: 'Age', value: 'age' },
-];
 
 // +-------+
 // | Props |
 // +-------+
 const props = withDefaults(defineProps<Props>(), {
   preExistingAssessmentInfo: () => [],
+  showTrigger: true,
 });
 
 // +----------------+
 // | Reactive state |
 // +----------------+
 const isVisible = ref<boolean>(false);
+
+function open(): void {
+  getAllConditions(props.assessment.task.id ?? '');
+  seedDefaultUserTypeConditions();
+  isVisible.value = true;
+}
+
+defineExpose({ open });
 const assignedConditions = ref<Condition[]>([]);
 const optionalConditions = ref<Condition[]>([]);
-// Store optional conditions in case the isOptionalForAll is toggled on and off again (prevents the form from resetting to the original state)
-const previousOptionalConditions = ref<Condition[]>([]);
 const isOptionalForAll = ref<boolean>(false);
 const errorSubmitText = ref<string>('');
 
@@ -414,39 +299,12 @@ const errorSubmitText = ref<string>('');
 // +----------+
 const variantDisplayName = computed(() => resolveVariantDisplayName(props.assessment.variant ?? {}));
 
-const isOptionalForAllAndOptionalConditionsPresent = computed((): boolean => {
-  return isOptionalForAll.value && toRaw(previousOptionalConditions.value)?.length > 0;
-});
-
-// A task with exactly one valid user type fixes that user type, so its userType
-// condition rows are read-only. De-duplicate first so malformed data like
-// ['student', 'student'] (which seeds a single row) still locks, matching TaskPicker.
-const hasSingleValidUserType = computed((): boolean => {
-  const validUserTypes = props.assessment.task?.validUserTypes;
-  return !!validUserTypes && new Set(validUserTypes).size === 1;
-});
-
 // +---------+
 // | Methods |
 // +---------+
-const isUserTypeConditionLocked = (condition: Condition): boolean =>
-  hasSingleValidUserType.value && condition.field === 'userType';
-
-// When a variant has a single valid user type, that type is already seeded and
-// locked, so `userType` must not be selectable for additional rows. The existing
-// locked row keeps the full options so its label still renders.
-const fieldOptionsForCondition = (condition: Condition): FieldOption[] =>
-  hasSingleValidUserType.value && condition.field !== 'userType'
-    ? FIELD_OPTIONS.filter((option) => option.value !== 'userType')
-    : FIELD_OPTIONS;
-
-// Age is edited as years and months. The field dropdown shows both stored shapes as Age.
+// Age is edited as years and months.
 function isAgeField(field: string): boolean {
   return field === 'age' || field === 'ageMonths';
-}
-
-function ageFieldValue(field: string): string {
-  return isAgeField(field) ? 'age' : field;
 }
 
 function ageParts(condition: Condition): { years: number | null; months: number | null } {
@@ -483,30 +341,22 @@ function setAgeMonths(condition: Condition, months: number | null): void {
 }
 
 // Condition option builders
-const computedValueOptions = (field: string): ConditionOption[] | undefined => {
-  if (!field || isAgeField(field)) return;
+const AGE_COMPARISONS: ConditionOption[] = [
+  { label: 'Less Than', value: 'LESS_THAN' },
+  { label: 'Greater Than', value: 'GREATER_THAN' },
+  { label: 'Less Than or Equal', value: 'LESS_THAN_OR_EQUAL' },
+  { label: 'Greater Than or Equal', value: 'GREATER_THAN_OR_EQUAL' },
+];
 
-  if (field === 'userType') {
-    return [
-      { label: 'Child', value: 'student' },
-      { label: 'Caregiver', value: 'parent' },
-      { label: 'Teacher', value: 'teacher' },
-    ];
-  }
-};
-
-const computedConditionOptions = (field: string): ConditionOption[] | undefined => {
+const computedConditionOptions = (field: string, op?: string): ConditionOption[] | undefined => {
   if (!field) return;
 
   if (isAgeField(field)) {
-    return [
-      { label: 'Less Than', value: 'LESS_THAN' },
-      { label: 'Greater Than', value: 'GREATER_THAN' },
-      { label: 'Less Than or Equal', value: 'LESS_THAN_OR_EQUAL' },
-      { label: 'Greater Than or Equal', value: 'GREATER_THAN_OR_EQUAL' },
-      { label: 'Equal', value: 'EQUAL' },
-      { label: 'Not Equal', value: 'NOT_EQUAL' },
-    ];
+    // Equal and Not Equal are not offered for new rows. A stored row keeps its
+    // current operator so the saved choice still displays.
+    if (op === 'EQUAL') return [...AGE_COMPARISONS, { label: 'Equal', value: 'EQUAL' }];
+    if (op === 'NOT_EQUAL') return [...AGE_COMPARISONS, { label: 'Not Equal', value: 'NOT_EQUAL' }];
+    return AGE_COMPARISONS;
   } else if (field === 'userType') {
     return [
       { label: 'Equal', value: 'EQUAL' },
@@ -515,21 +365,21 @@ const computedConditionOptions = (field: string): ConditionOption[] | undefined 
   }
 };
 
-// Condition row editing
-function handleFieldChange(conditions: Condition[], index: number, field: string): void {
-  conditions[index] = { field, op: '', value: '' };
-}
-
 const removeCondition = (conditions: Condition[], index: number): void => {
   conditions.splice(index, 1);
 };
 
+function setOptionalForAll(enabled: boolean): void {
+  isOptionalForAll.value = enabled;
+  if (enabled) optionalConditions.value = [];
+}
+
 const addOptionalCondition = (): void => {
-  optionalConditions.value.push({ field: '', op: '', value: '' });
+  optionalConditions.value.push({ field: 'age', op: '', value: '' });
 };
 
 const addAssignedCondition = (): void => {
-  assignedConditions.value.push({ field: '', op: '', value: '' });
+  assignedConditions.value.push({ field: 'age', op: '', value: '' });
 };
 
 // Loading existing conditions
@@ -614,17 +464,6 @@ function setOptionalConditions(existingOptionalConditions: Condition[]): void {
   if (!existingOptionalConditions.length) return;
   optionalConditions.value = _cloneDeep(existingOptionalConditions).flatMap(legacyAgeInMonths);
 }
-
-// Optional-for-all toggle
-const handleOptionalForAllSwitch = (): void => {
-  if (isOptionalForAll.value === true) {
-    // Store the optional conditions in case the isOptionalForAll is toggled on and off again
-    previousOptionalConditions.value = optionalConditions.value;
-    optionalConditions.value = [];
-  } else {
-    optionalConditions.value = previousOptionalConditions.value;
-  }
-};
 
 // Seeds the default assigned userType condition(s). Prefers the task's
 // validUserTypes (already backend user types; each becomes its own condition,
@@ -749,11 +588,11 @@ const handleSave = (): void => {
 
   if (!error) {
     errorSubmitText.value = '';
-    // If isOptionalForAll is true, then overwrite optional conditions by setting optional to true
     const [assignedConditionsToValues, optionalConditionsToValues] = conditionsToValues();
     const conditionsCopy = computedConditions(assignedConditionsToValues, optionalConditionsToValues);
 
-    if (isOptionalForAll.value === true) {
+    // The card toggle owns optional-for-all. Keep it when this dialog has no optional rows.
+    if (isOptionalForAll.value === true && optionalConditionsToValues.length === 0) {
       conditionsCopy.optional = true;
     }
 
@@ -772,3 +611,12 @@ onMounted((): void => {
   seedDefaultUserTypeConditions();
 });
 </script>
+
+<style scoped lang="scss">
+.optional-for-all {
+  --p-toggleswitch-width: 1.55rem;
+  --p-toggleswitch-height: 0.9rem;
+  --p-toggleswitch-handle-size: 0.65rem;
+  --p-toggleswitch-gap: 0.125rem;
+}
+</style>
