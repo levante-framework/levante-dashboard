@@ -47,8 +47,9 @@
         <div v-if="condition.field !== 'userType'" class="flex gap-2 align-items-center params-container mb-2">
           <span class="font-semibold white-space-nowrap">Age is</span>
           <PvSelect
-            v-model="condition.op"
+            :model-value="condition.op"
             :options="computedConditionOptions(condition.field, condition.op)"
+            @update:model-value="(op) => setConditionOp(condition, op)"
             optionLabel="label"
             optionValue="value"
             class="w-16rem"
@@ -127,8 +128,9 @@
             <div v-if="condition.field !== 'userType'" class="flex gap-2 align-items-center params-container mb-2">
               <span class="font-semibold white-space-nowrap">Age is</span>
               <PvSelect
-                v-model="condition.op"
+                :model-value="condition.op"
                 :options="computedConditionOptions(condition.field, condition.op)"
+                @update:model-value="(op) => setConditionOp(condition, op)"
                 optionLabel="label"
                 optionValue="value"
                 class="w-16rem"
@@ -328,6 +330,19 @@ function setAgeYears(condition: Condition, years: number | null): void {
   const months = ageParts(condition).months ?? 0;
   condition.field = 'ageMonths';
   condition.value = years * 12 + months;
+}
+
+// A leftover whole-year rule, such as age not equal to 5, is shown as 5 years
+// and 0 months. Changing its comparison must keep that amount, instead of
+// rewriting the year as a month boundary.
+function setConditionOp(condition: Condition, op: string): void {
+  if (condition.field === 'age' && op !== condition.op && condition.value !== '') {
+    const years = ageParts(condition).years ?? 0;
+    const months = ageParts(condition).months ?? 0;
+    condition.field = 'ageMonths';
+    condition.value = years * 12 + months;
+  }
+  condition.op = op;
 }
 
 function setAgeMonths(condition: Condition, months: number | null): void {

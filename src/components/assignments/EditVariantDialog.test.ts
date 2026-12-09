@@ -177,6 +177,43 @@ describe('age years and months', () => {
     wrapper.unmount();
   });
 
+  it('keeps the years and months on screen when a not-equal year comparison changes', async () => {
+    const updateVariant = vi.fn();
+    const wrapper = mount(EditVariantDialog, {
+      ...mountOptions,
+      props: {
+        assessment: createAssessment({
+          assigned: { op: 'AND', conditions: [{ field: 'age', op: 'NOT_EQUAL', value: '5' }] },
+        }),
+        updateVariant,
+        preExistingAssessmentInfo: [],
+      },
+    });
+
+    await openDialog(wrapper);
+    expect(selectLabels(wrapper)).toContain('Not Equal');
+    expect(ageInputValues(wrapper)).toEqual([5, 0]);
+
+    wrapper.findComponent(PvSelect).vm.$emit('update:modelValue', 'GREATER_THAN');
+    await nextTick();
+
+    expect(ageInputValues(wrapper)).toEqual([5, 0]);
+    await wrapper.find('[data-cy="button-save-conditions"]').trigger('click');
+    await nextTick();
+
+    expect(updateVariant).toHaveBeenCalledWith('test-variant-1', {
+      assigned: {
+        op: 'AND',
+        conditions: [
+          { field: 'ageMonths', op: 'GREATER_THAN', value: 60 },
+          { field: 'userType', op: 'EQUAL', value: 'student' },
+        ],
+      },
+    });
+
+    wrapper.unmount();
+  });
+
   it('saves a legacy greater-than year as the start of the next year', async () => {
     const updateVariant = vi.fn();
     const wrapper = mount(EditVariantDialog, {
