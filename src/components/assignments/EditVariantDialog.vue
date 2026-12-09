@@ -12,7 +12,7 @@
     v-model:visible="isVisible"
     :draggable="false"
     modal
-    header="Edit Conditions"
+    header="Edit Age Conditions"
     :close-on-escape="false"
     :style="{ width: '65vw' }"
     :breakpoints="{ '1199px': '85vw', '575px': '95vw' }"
@@ -21,7 +21,7 @@
       <div class="flex flex-column w-full my-3 gap-2">
         <div>
           <div class="text-sm font-light uppercase text-gray-400">Task Name</div>
-          <div class="text-3xl font-bold uppercase">
+          <div class="text-3xl font-bold">
             {{ assessment.task.name }}
           </div>
         </div>
