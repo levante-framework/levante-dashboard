@@ -25,11 +25,8 @@
             {{ assessment.task.name }}
           </div>
         </div>
-        <div v-if="variantDisplayName" class="gap-2">
-          <div class="text-sm font-light uppercase text-gray-500">Language</div>
-          <div class="text-xl">
-            {{ variantDisplayName }}
-          </div>
+        <div v-if="variantDisplayName" class="text-xl">
+          {{ variantDisplayName }}
         </div>
       </div>
       <div class="flex w-6 justify-content-end">

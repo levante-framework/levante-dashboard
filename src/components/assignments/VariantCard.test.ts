@@ -167,7 +167,6 @@ describe('VariantCard.vue', () => {
       expect(taskNameElement).toBeTruthy();
 
       const text = wrapper.text();
-      expect(text).toContain('Language:');
       expect(text).toContain(mockVariant.variant.displayName);
       expect(text).not.toContain(mockVariant.variant.name);
 
@@ -516,7 +515,6 @@ describe('VariantCard.vue', () => {
 
       await nextTick();
 
-      expect(wrapper.text()).toContain('Language:');
       expect(wrapper.text()).toContain('legacy-internal-name');
 
       wrapper.unmount();

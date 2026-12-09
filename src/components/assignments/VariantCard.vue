@@ -60,7 +60,6 @@
         </div>
         <div :class="hasControls ? 'flex-col align-items-center gap-2' : 'w-full'">
           <p class="m-0">
-            <span class="font-semibold text-sm">Language: </span>
             <span class="text-sm">{{ resolveVariantDisplayName(variant.variant) }}</span>
           </p>
           <p v-if="hasControls && formattedAssignedConditions" class="m-0">
