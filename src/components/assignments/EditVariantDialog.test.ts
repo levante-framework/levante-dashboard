@@ -727,6 +727,40 @@ describe('optional-for-all toggle', () => {
     wrapper.unmount();
   });
 
+  it('drops leftover optional rows when reopened as optional for all', async () => {
+    const updateVariant = vi.fn();
+    const wrapper = mount(EditVariantDialog, {
+      ...mountOptions,
+      props: {
+        assessment: createAssessment({
+          optional: { op: 'AND', conditions: [{ field: 'ageMonths', op: 'EQUAL', value: 66 }] },
+        }),
+        updateVariant,
+        preExistingAssessmentInfo: [],
+      },
+    });
+
+    await openDialog(wrapper);
+    expect(ageInputValues(wrapper)).toEqual([5, 6]);
+
+    await wrapper.setProps({
+      assessment: createAssessment({ optional: true }),
+    });
+    await openDialog(wrapper);
+
+    expect(wrapper.find('[data-cy="button-optional-condition"]').exists()).toBe(false);
+
+    await wrapper.find('[data-cy="button-save-conditions"]').trigger('click');
+    await nextTick();
+
+    expect(updateVariant).toHaveBeenCalledWith('test-variant-1', {
+      assigned: { op: 'AND', conditions: [{ field: 'userType', op: 'EQUAL', value: 'student' }] },
+      optional: true,
+    });
+
+    wrapper.unmount();
+  });
+
   it('shows Add Condition after optional-for-all is toggled off', async () => {
     const updateVariant = vi.fn();
     const wrapper = mount(EditVariantDialog, {

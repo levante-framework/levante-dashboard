@@ -476,7 +476,6 @@ function setAssignedConditions(existingAssignedConditions: Condition[] | undefin
 }
 
 function setOptionalConditions(existingOptionalConditions: Condition[]): void {
-  if (!existingOptionalConditions.length) return;
   optionalConditions.value = _cloneDeep(existingOptionalConditions).flatMap(legacyAgeInMonths);
 }
 
