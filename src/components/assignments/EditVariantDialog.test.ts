@@ -177,6 +177,53 @@ describe('age years and months', () => {
     wrapper.unmount();
   });
 
+  it('keeps months when years is cleared, and years when months is cleared', async () => {
+    const updateVariant = vi.fn();
+    const wrapper = mount(EditVariantDialog, {
+      ...mountOptions,
+      props: {
+        assessment: createAssessment({
+          assigned: { op: 'AND', conditions: [{ field: 'ageMonths', op: 'EQUAL', value: 66 }] },
+        }),
+        updateVariant,
+        preExistingAssessmentInfo: [],
+      },
+    });
+
+    await openDialog(wrapper);
+    const inputs = () => wrapper.findAllComponents(PvInputNumber);
+
+    inputs()[0].vm.$emit('update:modelValue', null);
+    await nextTick();
+    expect(ageInputValues(wrapper)).toEqual([null, 6]);
+
+    inputs()[0].vm.$emit('update:modelValue', 7);
+    await nextTick();
+    expect(ageInputValues(wrapper)).toEqual([7, 6]);
+
+    inputs()[1].vm.$emit('update:modelValue', null);
+    await nextTick();
+    expect(ageInputValues(wrapper)).toEqual([7, null]);
+
+    inputs()[1].vm.$emit('update:modelValue', 10);
+    await nextTick();
+
+    await wrapper.find('[data-cy="button-save-conditions"]').trigger('click');
+    await nextTick();
+
+    expect(updateVariant).toHaveBeenCalledWith('test-variant-1', {
+      assigned: {
+        op: 'AND',
+        conditions: [
+          { field: 'ageMonths', op: 'EQUAL', value: 94 },
+          { field: 'userType', op: 'EQUAL', value: 'student' },
+        ],
+      },
+    });
+
+    wrapper.unmount();
+  });
+
   it('keeps the years and months on screen when a not-equal year comparison changes', async () => {
     const updateVariant = vi.fn();
     const wrapper = mount(EditVariantDialog, {

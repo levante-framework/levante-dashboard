@@ -309,7 +309,15 @@ function isAgeField(field: string): boolean {
   return field === 'age' || field === 'ageMonths';
 }
 
+type DraftAge = Condition & { years?: number | null; months?: number | null };
+
 function ageParts(condition: Condition): { years: number | null; months: number | null } {
+  const draft = condition as DraftAge;
+  // A cleared box is stored on the row so the other box can stay filled.
+  if ('years' in draft || 'months' in draft) {
+    return { years: draft.years ?? null, months: draft.months ?? null };
+  }
+
   if (condition.value === '') return { years: null, months: null };
 
   const total = Number(condition.value);
@@ -322,14 +330,22 @@ function ageParts(condition: Condition): { years: number | null; months: number 
   return { years: total, months: 0 };
 }
 
-function setAgeYears(condition: Condition, years: number | null): void {
-  if (years === null) {
+function writeAge(condition: Condition, years: number | null, months: number | null): void {
+  const draft = condition as DraftAge;
+  if (years === null || months === null) {
+    draft.years = years;
+    draft.months = months;
     condition.value = '';
     return;
   }
-  const months = ageParts(condition).months ?? 0;
+  delete draft.years;
+  delete draft.months;
   condition.field = 'ageMonths';
   condition.value = years * 12 + months;
+}
+
+function setAgeYears(condition: Condition, years: number | null): void {
+  writeAge(condition, years, ageParts(condition).months);
 }
 
 // A leftover whole-year rule, such as age not equal to 5, is shown as 5 years
@@ -346,13 +362,7 @@ function setConditionOp(condition: Condition, op: string): void {
 }
 
 function setAgeMonths(condition: Condition, months: number | null): void {
-  const years = ageParts(condition).years;
-  if (years === null && months === null) {
-    condition.value = '';
-    return;
-  }
-  condition.field = 'ageMonths';
-  condition.value = (years ?? 0) * 12 + (months ?? 0);
+  writeAge(condition, ageParts(condition).years, months);
 }
 
 // Condition option builders
