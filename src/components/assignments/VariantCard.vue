@@ -84,7 +84,7 @@
             <span class="font-semibold text-sm">Task Optional</span>
             <i
               class="pi pi-info-circle variant-card__optional-info"
-              v-tooltip.top="getTooltip('In sequential presentation, users will be able to skip this task', { showDelay: 0 })"
+              v-tooltip.top="getTooltip('Make users able to skip this task if assignment sets sequential task order to \'yes\'.', { showDelay: 0 })"
             />
             <span v-if="hasOptionalConditions" class="text-sm" data-cy="card-optional-custom">Custom</span>
             <PvToggleSwitch
