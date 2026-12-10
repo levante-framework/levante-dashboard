@@ -220,6 +220,7 @@ describe('VariantCard.vue', () => {
       expect(removeButton.exists()).toBe(true);
       expect(moveUpButton.exists()).toBe(true);
       expect(moveDownButton.exists()).toBe(true);
+      expect(wrapper.find('[data-wizard="task-controls"]').exists()).toBe(true);
 
       // Test control button functionality - test the buttons directly
       const allButtons = wrapper.findAllComponents(PvButton);

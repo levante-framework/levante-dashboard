@@ -9,7 +9,6 @@ import { PostHogPlugin } from './plugins/posthog';
 import './styles.css';
 import 'flag-icons/css/flag-icons.min.css';
 import 'driver.js/dist/driver.css';
-import 'driver.js/dist/hints.css';
 
 /**
  * Create Vue App
