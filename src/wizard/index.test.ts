@@ -7,7 +7,7 @@ import PrimeVue from 'primevue/config';
 import PvSelect from 'primevue/select';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuthStore } from '@/store/auth';
-import { registerWizardNextClick, runWizard } from './index';
+import { registerWizardBeforeStart, registerWizardNextClick, runWizard } from './index';
 
 type OnNextClick = NonNullable<NonNullable<DriveStep['popover']>['onNextClick']>;
 type NextOpts = Parameters<OnNextClick>[2];
@@ -780,6 +780,46 @@ describe('wizard steps', () => {
       expect(steps[2]?.popover?.description).toBe(
         'This page allows you to link users. Groups and users need to exist before you can link them.',
       );
+    });
+  });
+
+  describe('before the tour starts', () => {
+    it('runs a synchronous handler and then starts', () => {
+      const handler = vi.fn();
+      cleanups.push(registerWizardBeforeStart(handler));
+      const driver = createDriver();
+      run(driver, [previousStep]);
+
+      expect(handler).toHaveBeenCalledOnce();
+      expect(driver.drive).toHaveBeenCalledOnce();
+    });
+
+    it('waits for an asynchronous handler before starting', async () => {
+      const driver = createDriver();
+      let driveCallsDuringHandler = -1;
+      cleanups.push(
+        registerWizardBeforeStart(async () => {
+          driveCallsDuringHandler = driver.drive.mock.calls.length;
+          await Promise.resolve();
+        }),
+      );
+
+      run(driver, [previousStep]);
+
+      expect(driver.drive).not.toHaveBeenCalled();
+      await vi.waitFor(() => expect(driver.drive).toHaveBeenCalledOnce());
+      expect(driveCallsDuringHandler).toBe(0);
+    });
+
+    it('does not run handlers when the wizard will not start', () => {
+      vi.stubEnv('VITE_FIREBASE_PROJECT', 'PROD');
+      const handler = vi.fn();
+      cleanups.push(registerWizardBeforeStart(handler));
+      const driver = createDriver();
+      run(driver, [previousStep]);
+
+      expect(handler).not.toHaveBeenCalled();
+      expect(driver.drive).not.toHaveBeenCalled();
     });
   });
 

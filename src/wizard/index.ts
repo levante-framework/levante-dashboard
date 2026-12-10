@@ -130,6 +130,17 @@ export const registerWizardNextClick = (element: string, onNextClick: OnNextClic
   };
 };
 
+// Pages register work that has to finish before a tour starts (for example, showing the tab
+// that owns the tour targets). Async handlers delay the start until they settle.
+const beforeStartHandlers = new Set<() => void | Promise<void>>();
+
+export const registerWizardBeforeStart = (handler: () => void | Promise<void>): (() => void) => {
+  beforeStartHandlers.add(handler);
+  return () => {
+    beforeStartHandlers.delete(handler);
+  };
+};
+
 // Markup the orchestration below reaches into. Centralized as a single source of truth so a contract
 // test can mount the real components and assert these still resolve (see index.selectors.test.ts) —
 // otherwise a class/attr rename turns a tour into a silent no-op. The comment beside each app-owned
@@ -433,11 +444,20 @@ export const runWizard = ({ config = {}, driver = driverjs(), force = false, ste
   });
   if (!visibleSteps.length) return;
 
-  driver.setConfig({
-    ...defaultConfig,
-    steps: withNextActions(visibleSteps).map(centerWelcomeStep).map(lockEditAssignment),
-  });
+  const begin = () => {
+    driver.setConfig({
+      ...defaultConfig,
+      steps: withNextActions(visibleSteps).map(centerWelcomeStep).map(lockEditAssignment),
+    });
 
-  driver.drive();
-  window.addEventListener('scroll', followOnScroll, true);
+    driver.drive();
+    window.addEventListener('scroll', followOnScroll, true);
+  };
+
+  const pending = [...beforeStartHandlers].flatMap((handler) => {
+    const result = handler();
+    return result instanceof Promise ? [result] : [];
+  });
+  if (pending.length) void Promise.all(pending).then(begin, begin);
+  else begin();
 };
