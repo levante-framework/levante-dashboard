@@ -43,6 +43,12 @@ import { logger } from '@/logger';
 import { i18n, languageOptions, loadTranslations } from '@/translations/i18n';
 import firebaseJSON from '../../../firebase.json';
 
+interface JsPsychDisplay {
+  opts?: {
+    display_element?: Element | string;
+  };
+}
+
 interface RegisteredVariant extends DemoVariant {
   name: string;
 }
@@ -69,6 +75,28 @@ let isUnmounted = false;
 let demoTask: { run: () => Promise<void>; abort: () => void } | null = null;
 let loadingLogoParent: HTMLElement | null = null;
 let loadingLogoObserver: MutationObserver | null = null;
+let previousDisplayElement: Element | string | undefined;
+let hasDemoDisplay = false;
+
+function jsPsychDisplay(): JsPsychDisplay | undefined {
+  return (window as Window & { initJsPsych?: JsPsychDisplay }).initJsPsych;
+}
+
+function showGameInTarget() {
+  const jsPsych = jsPsychDisplay();
+  const target = document.getElementById('jspsych-target');
+  if (!jsPsych?.opts || !target) return;
+  previousDisplayElement = jsPsych.opts.display_element;
+  jsPsych.opts.display_element = target;
+  hasDemoDisplay = true;
+}
+
+function restoreGameDisplay() {
+  if (!hasDemoDisplay) return;
+  const jsPsych = jsPsychDisplay();
+  if (jsPsych?.opts) jsPsych.opts.display_element = previousDisplayElement;
+  hasDemoDisplay = false;
+}
 
 function queryValue(value: DemoQuery[string]): string | undefined {
   if (typeof value === 'string') return value;
@@ -196,6 +224,7 @@ async function launch(variant: RegisteredVariant) {
     const gameParams = buildDemoGameParams(variant.params, routeQuery(), { dev, taskName: props.taskId });
     if (isUnmounted) return;
     demoTask = new TaskLauncher(null, gameParams, {}, logger);
+    showGameInTarget();
     const pendingRun = demoTask.run();
     rememberLoadingLogo();
     await pendingRun;
@@ -210,6 +239,8 @@ async function launch(variant: RegisteredVariant) {
       tags: { function: 'launch', component: 'DemoTask' },
       taskId: props.taskId,
     });
+  } finally {
+    restoreGameDisplay();
   }
 }
 

@@ -44,7 +44,7 @@ function variantDoc(id: string, language: string, name: string) {
   };
 }
 
-async function mountDemo(path: string) {
+async function mountDemo(path: string, attachTo?: HTMLElement) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/demo/:taskId', name: 'DemoTask', component: DemoTask, props: true }],
@@ -54,6 +54,7 @@ async function mountDemo(path: string) {
   const taskId = path.split('?')[0].split('/').pop() ?? '';
   const wrapper = mount(DemoTask, {
     props: { taskId },
+    ...(attachTo ? { attachTo } : {}),
     global: { plugins: [router] },
   });
   await flushPromises();
@@ -133,6 +134,30 @@ describe('DemoTask', () => {
       {},
       expect.anything(),
     );
+  });
+
+  it('shows the finished screen after the game closes', async () => {
+    const jsPsych = { opts: { display_element: undefined as Element | undefined } };
+    (window as Window & { initJsPsych?: typeof jsPsych }).initJsPsych = jsPsych;
+    run.mockImplementation(async () => {
+      const display = jsPsych.opts.display_element;
+      if (!(display instanceof HTMLElement)) throw new Error('missing display');
+      display.innerHTML = '<div class="jspsych-content-wrapper"><button>Exit</button></div>';
+    });
+    vi.mocked(getDocs).mockResolvedValue({
+      docs: [variantDoc('es', 'es-CO', 'Spanish')],
+    } as never);
+
+    const wrapper = await mountDemo('/demo/egma-math?lng=es-CO', document.body);
+    try {
+      expect(wrapper.text()).toContain('This demo is finished.');
+      expect(wrapper.get('#jspsych-target').isVisible()).toBe(false);
+      expect(document.body.querySelector(':scope > .jspsych-content-wrapper')).toBeNull();
+      expect(jsPsych.opts.display_element).toBeUndefined();
+    } finally {
+      wrapper.unmount();
+      delete (window as Window & { initJsPsych?: typeof jsPsych }).initJsPsych;
+    }
   });
 
   it('removes the task loading logo when launch fails', async () => {
