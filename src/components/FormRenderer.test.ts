@@ -638,6 +638,104 @@ describe('FormRenderer', () => {
     expect(buttonByLabel(pastTheEnd, 'Submit').exists()).toBe(true);
   });
 
+  it('does not submit a reopened last page while an earlier required answer is empty', async () => {
+    for (const initialPageIndex of [2, 9]) {
+      const { wrapper } = await mountForm(vi.fn().mockResolvedValue(true), undefined, [], initialPageIndex);
+      expect(wrapper.text()).toContain('Section 2 of 2');
+      expect(buttonByLabel(wrapper, 'Submit').attributes('type')).toBe('submit');
+
+      await wrapper.get('form').trigger('submit');
+      await flushPromises();
+
+      expect(wrapper.emitted('submit')).toBeUndefined();
+      expect(wrapper.text()).toContain('Section 1 of 2');
+      expect(wrapper.text()).toContain('How did you recruit?');
+      expect(wrapper.text()).toContain('This field is required');
+      expect(wrapper.text()).not.toContain('How many students?');
+    }
+  });
+
+  it('returns to the earlier page when its visible required answer is empty or whitespace', async () => {
+    const { wrapper: missingOther } = await mountForm(
+      vi.fn().mockResolvedValue(true),
+      {
+        sampleApproach: ['other'],
+        siteRecruitment: 'email',
+        numStudents: 12,
+      },
+      [],
+      2,
+    );
+    await missingOther.get('form').trigger('submit');
+    await flushPromises();
+
+    expect(missingOther.emitted('submit')).toBeUndefined();
+    expect(missingOther.text()).toContain('Section 1 of 2');
+    expect(missingOther.text()).toContain('Please specify');
+    expect(missingOther.get('#site_01b').classes()).toContain('p-invalid');
+
+    const { wrapper: whitespace } = await mountForm(
+      vi.fn().mockResolvedValue(true),
+      {
+        sampleApproach: ['convenience'],
+        siteRecruitment: '   ',
+        numStudents: 12,
+      },
+      [],
+      2,
+    );
+    await whitespace.get('form').trigger('submit');
+    await flushPromises();
+
+    expect(whitespace.emitted('submit')).toBeUndefined();
+    expect(whitespace.text()).toContain('Section 1 of 2');
+    expect(whitespace.get('#site_02').classes()).toContain('p-invalid');
+  });
+
+  it('stays on the last page when only that required answer is empty', async () => {
+    const { wrapper } = await mountForm(
+      vi.fn().mockResolvedValue(true),
+      {
+        sampleApproach: ['convenience'],
+        siteRecruitment: 'email',
+      },
+      [],
+      2,
+    );
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+
+    expect(wrapper.emitted('submit')).toBeUndefined();
+    expect(wrapper.text()).toContain('Section 2 of 2');
+    expect(wrapper.text()).toContain('How many students?');
+    expect(wrapper.text()).toContain('This field is required');
+  });
+
+  it('submits every field when earlier required answers are filled', async () => {
+    const { wrapper } = await mountForm(
+      vi.fn().mockResolvedValue(true),
+      {
+        sampleApproach: ['convenience'],
+        sampleApproachOther: 'word of mouth',
+        siteRecruitment: 'email',
+        numStudents: 12,
+      },
+      [],
+      9,
+    );
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+
+    expect(wrapper.emitted('submit')?.[0]).toEqual([
+      {
+        sampleApproach: ['convenience'],
+        sampleApproachOther: null,
+        siteRecruitment: 'email',
+        numStudents: 12,
+      },
+    ]);
+  });
+
   it('saves the page Next lands on, including the intro', async () => {
     const { wrapper, saveDraft } = await mountForm();
     await startRecruitment(wrapper);
@@ -675,14 +773,57 @@ describe('FormRenderer', () => {
     ]);
   });
 
-  it('saves the page Previous returns to', async () => {
+  it('saves the page being left when Previous moves back', async () => {
     const { wrapper, saveDraft } = await mountForm();
     await startRecruitment(wrapper);
     await buttonByLabel(wrapper, 'Previous').trigger('click');
     await flushPromises();
 
     expect(wrapper.text()).toContain('Please complete.');
-    expect(saveDraft.mock.calls.at(-1)).toEqual([{}, { silent: true, pageIndex: 0 }]);
+    expect(saveDraft.mock.calls.at(-1)).toEqual([
+      {
+        sampleApproach: null,
+        sampleApproachOther: null,
+        siteRecruitment: null,
+      },
+      { silent: true, pageIndex: 0 },
+    ]);
+  });
+
+  it('saves cleared answers and hidden displayLogic fields when Previous moves back', async () => {
+    const { wrapper, saveDraft } = await mountForm(
+      vi.fn().mockResolvedValue(true),
+      {
+        sampleApproach: ['other'],
+        sampleApproachOther: 'word of mouth',
+        siteRecruitment: 'email',
+        numStudents: 12,
+      },
+      [],
+      2,
+    );
+
+    await wrapper.getComponent({ name: 'InputText' }).vm.$emit('update:modelValue', '');
+    await buttonByLabel(wrapper, 'Previous').trigger('click');
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Section 1 of 2');
+    expect(saveDraft.mock.calls.at(-1)).toEqual([{ numStudents: null }, { silent: true, pageIndex: 1 }]);
+
+    await setApproach(wrapper, ['convenience']);
+    await wrapper.get('#site_02').setValue('');
+    await buttonByLabel(wrapper, 'Previous').trigger('click');
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Please complete.');
+    expect(saveDraft.mock.calls.at(-1)).toEqual([
+      {
+        sampleApproach: ['convenience'],
+        sampleApproachOther: null,
+        siteRecruitment: null,
+      },
+      { silent: true, pageIndex: 0 },
+    ]);
   });
 
   it('stays on the current page when Previous save fails', async () => {
@@ -694,7 +835,14 @@ describe('FormRenderer', () => {
 
     expect(wrapper.text()).toContain('Section 1 of 2');
     expect(wrapper.text()).not.toContain('Please complete.');
-    expect(saveDraft).toHaveBeenCalledWith({}, { silent: true, pageIndex: 0 });
+    expect(saveDraft).toHaveBeenLastCalledWith(
+      {
+        sampleApproach: null,
+        sampleApproachOther: null,
+        siteRecruitment: null,
+      },
+      { silent: true, pageIndex: 0 },
+    );
   });
 
   it('stays on the intro when its save fails', async () => {

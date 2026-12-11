@@ -476,21 +476,27 @@ function clearAllFieldErrors() {
   }
 }
 
-/** Validates required fields on the current section page. Intro page always passes. */
-function validateCurrentSection(): boolean {
-  clearAllFieldErrors();
-  if (isIntroPage.value || !currentSection.value) return true;
+function isRequiredFieldEmpty(field: InformationFormField): boolean {
+  if (!field.required) return false;
+  const value = model[field.variableName];
+  return field.kind === 'language-selection' ? isEmptyLanguageSelection(value) : isEmptyValue(value);
+}
 
+function markRequiredErrors(fields: InformationFormField[]): boolean {
   let isValid = true;
-  for (const field of currentSection.value.fields) {
-    if (!field.required) continue;
-    const value = model[field.variableName];
-    const isEmpty = field.kind === 'language-selection' ? isEmptyLanguageSelection(value) : isEmptyValue(value);
-    if (!isEmpty) continue;
+  for (const field of fields) {
+    if (!isRequiredFieldEmpty(field)) continue;
     fieldErrors[field.itemId] = MESSAGES.required;
     isValid = false;
   }
   return isValid;
+}
+
+/** Validates required fields on the current section page. Intro page always passes. */
+function validateCurrentSection(): boolean {
+  clearAllFieldErrors();
+  if (isIntroPage.value || !currentSection.value) return true;
+  return markRequiredErrors(currentSection.value.fields);
 }
 
 function collectLanguageSelection(value: unknown): LanguageSelection | null {
@@ -555,17 +561,37 @@ async function goBack() {
   if (isFirstPage.value) return;
   const pageIndex = currentPageIndex.value;
   const previousIndex = pageIndex - 1;
-  const didSave = await props.saveDraft({}, { silent: true, pageIndex: previousIndex });
+  // Previous does not block on required fields: a cleared answer still has to
+  // be written as null, or merge:true keeps the old Firestore value.
+  const didSave = await props.saveDraft(currentPageValues(), {
+    silent: true,
+    pageIndex: previousIndex,
+  });
   if (!didSave) return;
   if (currentPageIndex.value !== pageIndex) return;
   clearAllFieldErrors();
   currentPageIndex.value = previousIndex;
 }
 
+// A saved page index can reopen the last page, and an index past the end is
+// clamped there too. Submit checks every section because collectValues sends
+// every field. Errors render only for the page on screen, so jump to the first gap.
 function onSubmit() {
   if (!isLastPage.value) return;
-  if (!validateCurrentSection()) return;
-  emit('submit', collectValues(props.fields));
+
+  const invalidSectionIndex = sections.value.findIndex((section) =>
+    section.fields.some((field) => isRequiredFieldEmpty(field)),
+  );
+  const invalidSection = sections.value[invalidSectionIndex];
+  if (!invalidSection) {
+    clearAllFieldErrors();
+    emit('submit', collectValues(props.fields));
+    return;
+  }
+
+  currentPageIndex.value = invalidSectionIndex + (hasIntroPage.value ? 1 : 0);
+  clearAllFieldErrors();
+  markRequiredErrors(invalidSection.fields);
 }
 </script>
 
