@@ -11,7 +11,7 @@
       v-tooltip.top="getTooltip('Variant is outdated', { showDelay: 0 })"
     >!</div>
 
-    <div v-if="hasControls" class="variant-card-controls">
+    <div v-if="hasControls" class="variant-card-controls" data-wizard="task-controls">
       <PvButton
         class="variant-card-control variant-card-control--close"
         @click="handleRemove"
