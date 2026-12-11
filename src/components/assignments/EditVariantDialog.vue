@@ -41,50 +41,50 @@
           users in certain age ranges.
         </p>
         <template v-for="(condition, index) in assignedConditions" :key="index">
-        <div v-if="condition.field !== 'userType'" class="flex gap-2 align-items-center params-container mb-2">
-          <span class="font-semibold white-space-nowrap">Age is</span>
-          <PvSelect
-            :model-value="condition.op"
-            :options="computedConditionOptions(condition.field, condition.op)"
-            @update:model-value="(op) => setConditionOp(condition, op)"
-            optionLabel="label"
-            optionValue="value"
-            class="w-16rem"
-            placeholder="Condition"
-            inputId="Condition"
-          />
-          <div class="flex gap-2 flex-1">
-            <PvInputNumber
-              :model-value="ageParts(condition).years"
-              :min="0"
-              :step="1"
-              :max-fraction-digits="0"
-              :use-grouping="false"
-              placeholder="Years"
-              class="w-full"
-              data-cy="input-age-years"
-              @update:model-value="(years) => setAgeYears(condition, years)"
+          <div v-if="condition.field !== 'userType'" class="flex gap-2 align-items-center params-container mb-2">
+            <span class="font-semibold white-space-nowrap">Age is</span>
+            <PvSelect
+              :model-value="condition.op"
+              :options="computedConditionOptions(condition.field, condition.op)"
+              @update:model-value="(op) => setConditionOp(condition, op)"
+              optionLabel="label"
+              optionValue="value"
+              class="w-16rem"
+              placeholder="Condition"
+              inputId="Condition"
             />
-            <PvInputNumber
-              :model-value="ageParts(condition).months"
-              :min="0"
-              :max="11"
-              :step="1"
-              :max-fraction-digits="0"
-              :use-grouping="false"
-              placeholder="Months"
-              class="w-full"
-              data-cy="input-age-months"
-              @update:model-value="(months) => setAgeMonths(condition, months)"
+            <div class="flex gap-2 flex-1">
+              <PvInputNumber
+                :model-value="ageParts(condition).years"
+                :min="0"
+                :step="1"
+                :max-fraction-digits="0"
+                :use-grouping="false"
+                placeholder="Years"
+                class="w-full"
+                data-cy="input-age-years"
+                @update:model-value="(years) => setAgeYears(condition, years)"
+              />
+              <PvInputNumber
+                :model-value="ageParts(condition).months"
+                :min="0"
+                :max="11"
+                :step="1"
+                :max-fraction-digits="0"
+                :use-grouping="false"
+                placeholder="Months"
+                class="w-full"
+                data-cy="input-age-months"
+                @update:model-value="(months) => setAgeMonths(condition, months)"
+              />
+            </div>
+            <PvButton
+              icon="pi pi-trash"
+              text
+              class="bg-primary text-white border-round border-none hover:bg-red-900 flex-shrink-0"
+              @click="removeCondition(assignedConditions, index)"
             />
           </div>
-          <PvButton
-            icon="pi pi-trash"
-            text
-            class="bg-primary text-white border-round border-none hover:bg-red-900 flex-shrink-0"
-            @click="removeCondition(assignedConditions, index)"
-          />
-        </div>
         </template>
 
         <div class="flex flex-row-reverse justify-content-between align-items-center">
@@ -121,52 +121,52 @@
               Task is optional for all users. To use conditions, toggle this off
             </p>
             <template v-if="!isOptionalForAll">
-            <template v-for="(condition, index) in optionalConditions" :key="index">
-            <div v-if="condition.field !== 'userType'" class="flex gap-2 align-items-center params-container mb-2">
-              <span class="font-semibold white-space-nowrap">Age is</span>
-              <PvSelect
-                :model-value="condition.op"
-                :options="computedConditionOptions(condition.field, condition.op)"
-                @update:model-value="(op) => setConditionOp(condition, op)"
-                optionLabel="label"
-                optionValue="value"
-                class="w-16rem"
-                placeholder="Condition"
-                inputId="Condition"
-              />
-              <div class="flex gap-2 flex-1">
-                <PvInputNumber
-                  :model-value="ageParts(condition).years"
-                  :min="0"
-                  :step="1"
-                  :max-fraction-digits="0"
-                  :use-grouping="false"
-                  placeholder="Years"
-                  class="w-full"
-                  data-cy="input-age-years"
-                  @update:model-value="(years) => setAgeYears(condition, years)"
-                />
-                <PvInputNumber
-                  :model-value="ageParts(condition).months"
-                  :min="0"
-                  :max="11"
-                  :step="1"
-                  :max-fraction-digits="0"
-                  :use-grouping="false"
-                  placeholder="Months"
-                  class="w-full"
-                  data-cy="input-age-months"
-                  @update:model-value="(months) => setAgeMonths(condition, months)"
-                />
-              </div>
-              <PvButton
-                icon="pi pi-trash"
-                text
-                class="bg-primary text-white border-round border-none hover:bg-red-900 flex-shrink-0"
-                @click="removeCondition(optionalConditions, index)"
-              />
-            </div>
-            </template>
+              <template v-for="(condition, index) in optionalConditions" :key="index">
+                <div v-if="condition.field !== 'userType'" class="flex gap-2 align-items-center params-container mb-2">
+                  <span class="font-semibold white-space-nowrap">Age is</span>
+                  <PvSelect
+                    :model-value="condition.op"
+                    :options="computedConditionOptions(condition.field, condition.op)"
+                    @update:model-value="(op) => setConditionOp(condition, op)"
+                    optionLabel="label"
+                    optionValue="value"
+                    class="w-16rem"
+                    placeholder="Condition"
+                    inputId="Condition"
+                  />
+                  <div class="flex gap-2 flex-1">
+                    <PvInputNumber
+                      :model-value="ageParts(condition).years"
+                      :min="0"
+                      :step="1"
+                      :max-fraction-digits="0"
+                      :use-grouping="false"
+                      placeholder="Years"
+                      class="w-full"
+                      data-cy="input-age-years"
+                      @update:model-value="(years) => setAgeYears(condition, years)"
+                    />
+                    <PvInputNumber
+                      :model-value="ageParts(condition).months"
+                      :min="0"
+                      :max="11"
+                      :step="1"
+                      :max-fraction-digits="0"
+                      :use-grouping="false"
+                      placeholder="Months"
+                      class="w-full"
+                      data-cy="input-age-months"
+                      @update:model-value="(months) => setAgeMonths(condition, months)"
+                    />
+                  </div>
+                  <PvButton
+                    icon="pi pi-trash"
+                    text
+                    class="bg-primary text-white border-round border-none hover:bg-red-900 flex-shrink-0"
+                    @click="removeCondition(optionalConditions, index)"
+                  />
+                </div>
+              </template>
             </template>
 
             <div v-if="!isOptionalForAll" class="flex flex-row-reverse align-items-center">
