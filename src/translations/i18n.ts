@@ -117,28 +117,34 @@ export async function getLanguages(): Promise<void> {
   Object.assign(languageOptions, finalObject);
 }
 
-export async function getTranslations(locale?: string): Promise<boolean> {
-  const currentLocale = locale || i18n.global.locale.value;
-
+async function storeTranslations(locale: string): Promise<boolean> {
   const [liveTranslations, testTranslations] = await Promise.all([
-    fetchTranslations('live', currentLocale),
-    isDev ? fetchTranslations('test', currentLocale) : Promise.resolve(null),
+    fetchTranslations('live', locale),
+    isDev ? fetchTranslations('test', locale) : Promise.resolve(null),
   ]);
 
   const liveAndTestTranslations = deepMerge(liveTranslations ?? {}, testTranslations ?? {});
-
-  const bundled = baseMessages[currentLocale];
-
+  const bundled = baseMessages[locale];
   const merged = deepMerge(bundled ? { ...bundled } : {}, liveAndTestTranslations);
 
-  i18n.global.setLocaleMessage(currentLocale, merged);
-  baseMessages[currentLocale] = merged;
+  i18n.global.setLocaleMessage(locale, merged);
+  baseMessages[locale] = merged;
+  return true;
+}
 
-  // Setting html dir (LTR/RTL) based on locale
+/** Loads one locale's strings. Does not change the page direction. */
+export async function loadTranslations(locale?: string): Promise<boolean> {
+  return storeTranslations(locale || i18n.global.locale.value);
+}
+
+export async function getTranslations(locale?: string): Promise<boolean> {
+  const currentLocale = locale || i18n.global.locale.value;
+  const loaded = await storeTranslations(currentLocale);
+
   const isRTL = (languageOptions[currentLocale]?.isRTL as boolean) ?? false;
   document.documentElement.setAttribute('dir', isRTL ? 'rtl' : 'ltr');
 
-  return true;
+  return loaded;
 }
 
 const remoteCache = new Map<string, Translations>();

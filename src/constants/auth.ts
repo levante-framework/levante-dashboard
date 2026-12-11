@@ -42,6 +42,7 @@ export const allowedUnauthenticatedRoutes = [
   'AuthEmailLink',
   'AuthEmailSent',
   'Debug',
+  'DemoTask',
   'Login',
   'Maintenance',
   'PrivacyPolicy',
