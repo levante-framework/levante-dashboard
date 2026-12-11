@@ -53,7 +53,7 @@
               placeholder="Condition"
               inputId="Condition"
             />
-            <div class="flex gap-2 flex-1">
+            <div class="flex gap-2">
               <PvInputNumber
                 :model-value="ageParts(condition).years"
                 :min="0"
@@ -61,7 +61,7 @@
                 :max-fraction-digits="0"
                 :use-grouping="false"
                 placeholder="Years"
-                class="w-full"
+                class="age-amount"
                 data-cy="input-age-years"
                 @update:model-value="(years) => setAgeYears(condition, years)"
               />
@@ -73,7 +73,7 @@
                 :max-fraction-digits="0"
                 :use-grouping="false"
                 placeholder="Months"
-                class="w-full"
+                class="age-amount"
                 data-cy="input-age-months"
                 @update:model-value="(months) => setAgeMonths(condition, months)"
               />
@@ -135,7 +135,7 @@
                     placeholder="Condition"
                     inputId="Condition"
                   />
-                  <div class="flex gap-2 flex-1">
+                  <div class="flex gap-2">
                     <PvInputNumber
                       :model-value="ageParts(condition).years"
                       :min="0"
@@ -143,7 +143,7 @@
                       :max-fraction-digits="0"
                       :use-grouping="false"
                       placeholder="Years"
-                      class="w-full"
+                      class="age-amount"
                       data-cy="input-age-years"
                       @update:model-value="(years) => setAgeYears(condition, years)"
                     />
@@ -155,7 +155,7 @@
                       :max-fraction-digits="0"
                       :use-grouping="false"
                       placeholder="Months"
-                      class="w-full"
+                      class="age-amount"
                       data-cy="input-age-months"
                       @update:model-value="(months) => setAgeMonths(condition, months)"
                     />
@@ -653,5 +653,15 @@ onMounted((): void => {
   --p-toggleswitch-height: 0.9rem;
   --p-toggleswitch-handle-size: 0.65rem;
   --p-toggleswitch-gap: 0.125rem;
+}
+
+.age-amount {
+  flex: 0 0 auto;
+  width: 6.5rem;
+}
+
+.age-amount :deep(.p-inputnumber-input) {
+  width: 100%;
+  min-width: 0;
 }
 </style>
