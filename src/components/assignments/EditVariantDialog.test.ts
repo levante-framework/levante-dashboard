@@ -36,6 +36,13 @@ const selectLabels = (wrapper: VueWrapper) => wrapper.findAll('.p-select-label')
 const ageInputValues = (wrapper: VueWrapper) =>
   wrapper.findAllComponents(PvInputNumber).map((input) => input.props('modelValue'));
 
+// Narrows findAllComponents(...)[i] to a defined wrapper, failing loudly if absent.
+const nthComponent = <T>(components: T[], index: number): T => {
+  const component = components[index];
+  if (component === undefined) throw new Error(`Expected a component at index ${index}`);
+  return component;
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
 });
@@ -193,19 +200,19 @@ describe('age years and months', () => {
     await openDialog(wrapper);
     const inputs = () => wrapper.findAllComponents(PvInputNumber);
 
-    inputs()[0].vm.$emit('update:modelValue', null);
+    nthComponent(inputs(), 0).vm.$emit('update:modelValue', null);
     await nextTick();
     expect(ageInputValues(wrapper)).toEqual([null, 6]);
 
-    inputs()[0].vm.$emit('update:modelValue', 7);
+    nthComponent(inputs(), 0).vm.$emit('update:modelValue', 7);
     await nextTick();
     expect(ageInputValues(wrapper)).toEqual([7, 6]);
 
-    inputs()[1].vm.$emit('update:modelValue', null);
+    nthComponent(inputs(), 1).vm.$emit('update:modelValue', null);
     await nextTick();
     expect(ageInputValues(wrapper)).toEqual([7, null]);
 
-    inputs()[1].vm.$emit('update:modelValue', 10);
+    nthComponent(inputs(), 1).vm.$emit('update:modelValue', 10);
     await nextTick();
 
     await wrapper.find('[data-cy="button-save-conditions"]').trigger('click');
@@ -241,7 +248,7 @@ describe('age years and months', () => {
 
     wrapper.findComponent(PvSelect).vm.$emit('update:modelValue', 'GREATER_THAN');
     await nextTick();
-    wrapper.findAllComponents(PvInputNumber)[0].vm.$emit('update:modelValue', 5);
+    nthComponent(wrapper.findAllComponents(PvInputNumber), 0).vm.$emit('update:modelValue', 5);
     await nextTick();
     expect(ageInputValues(wrapper)).toEqual([5, null]);
 
@@ -278,7 +285,7 @@ describe('age years and months', () => {
 
     wrapper.findComponent(PvSelect).vm.$emit('update:modelValue', 'GREATER_THAN');
     await nextTick();
-    wrapper.findAllComponents(PvInputNumber)[1].vm.$emit('update:modelValue', 6);
+    nthComponent(wrapper.findAllComponents(PvInputNumber), 1).vm.$emit('update:modelValue', 6);
     await nextTick();
     expect(ageInputValues(wrapper)).toEqual([null, 6]);
 
@@ -755,9 +762,9 @@ describe('age condition rows', () => {
     await nextTick();
 
     expect(wrapper.text()).toContain('Age is');
-    const operatorValues = (wrapper.findAllComponents(PvSelect)[0].props('options') as Array<{ value: string }>).map(
-      (option) => option.value,
-    );
+    const operatorValues = (
+      nthComponent(wrapper.findAllComponents(PvSelect), 0).props('options') as Array<{ value: string }>
+    ).map((option) => option.value);
     expect(operatorValues).toEqual(['LESS_THAN', 'GREATER_THAN', 'LESS_THAN_OR_EQUAL', 'GREATER_THAN_OR_EQUAL']);
 
     wrapper.unmount();
