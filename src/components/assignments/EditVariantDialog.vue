@@ -81,6 +81,7 @@
             <PvButton
               icon="pi pi-trash"
               text
+              aria-label="Remove condition"
               class="bg-primary text-white border-round border-none hover:bg-red-900 flex-shrink-0"
               @click="removeCondition(assignedConditions, index)"
             />
@@ -162,6 +163,7 @@
                   <PvButton
                     icon="pi pi-trash"
                     text
+                    aria-label="Remove condition"
                     class="bg-primary text-white border-round border-none hover:bg-red-900 flex-shrink-0"
                     @click="removeCondition(optionalConditions, index)"
                   />
