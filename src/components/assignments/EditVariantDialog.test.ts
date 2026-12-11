@@ -224,6 +224,73 @@ describe('age years and months', () => {
     wrapper.unmount();
   });
 
+  it('fills a blank months box with 0 on save when years is set', async () => {
+    const updateVariant = vi.fn();
+    const wrapper = mount(EditVariantDialog, {
+      ...mountOptions,
+      props: {
+        assessment: createAssessment({}, 'test-task', ['student']),
+        updateVariant,
+        preExistingAssessmentInfo: [],
+      },
+    });
+
+    await openDialog(wrapper);
+    await wrapper.find('[data-cy="button-assigned-condition"]').trigger('click');
+    await nextTick();
+
+    wrapper.findComponent(PvSelect).vm.$emit('update:modelValue', 'GREATER_THAN');
+    await nextTick();
+    wrapper.findAllComponents(PvInputNumber)[0].vm.$emit('update:modelValue', 5);
+    await nextTick();
+    expect(ageInputValues(wrapper)).toEqual([5, null]);
+
+    await wrapper.find('[data-cy="button-save-conditions"]').trigger('click');
+    await nextTick();
+
+    expect(updateVariant).toHaveBeenCalledWith('test-variant-1', {
+      assigned: {
+        op: 'AND',
+        conditions: [
+          { field: 'userType', op: 'EQUAL', value: 'student' },
+          { field: 'ageMonths', op: 'GREATER_THAN', value: 60 },
+        ],
+      },
+    });
+
+    wrapper.unmount();
+  });
+
+  it('blocks saving when years is left blank', async () => {
+    const updateVariant = vi.fn();
+    const wrapper = mount(EditVariantDialog, {
+      ...mountOptions,
+      props: {
+        assessment: createAssessment({}, 'test-task', ['student']),
+        updateVariant,
+        preExistingAssessmentInfo: [],
+      },
+    });
+
+    await openDialog(wrapper);
+    await wrapper.find('[data-cy="button-assigned-condition"]').trigger('click');
+    await nextTick();
+
+    wrapper.findComponent(PvSelect).vm.$emit('update:modelValue', 'GREATER_THAN');
+    await nextTick();
+    wrapper.findAllComponents(PvInputNumber)[1].vm.$emit('update:modelValue', 6);
+    await nextTick();
+    expect(ageInputValues(wrapper)).toEqual([null, 6]);
+
+    await wrapper.find('[data-cy="button-save-conditions"]').trigger('click');
+    await nextTick();
+
+    expect(updateVariant).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain('Missing fields in Assigned Conditions');
+
+    wrapper.unmount();
+  });
+
   it('keeps the years and months on screen when a not-equal year comparison changes', async () => {
     const updateVariant = vi.fn();
     const wrapper = mount(EditVariantDialog, {

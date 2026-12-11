@@ -345,6 +345,15 @@ function setAgeYears(condition: Condition, years: number | null): void {
   writeAge(condition, years, ageParts(condition).months);
 }
 
+// On save a blank months box counts as 0, but years stays required: a row with
+// no years is left incomplete so validation rejects it (an age of 0 is invalid).
+function resolveAgeDraft(condition: Condition): void {
+  const draft = condition as DraftAge;
+  if (!('years' in draft || 'months' in draft)) return;
+  if (draft.years === null || draft.years === undefined) return;
+  writeAge(condition, draft.years, draft.months ?? 0);
+}
+
 // A leftover whole-year rule, such as age not equal to 5, is shown as 5 years
 // and 0 months. Changing its comparison must keep that amount, instead of
 // rewriting the year as a month boundary.
@@ -576,6 +585,9 @@ const computedConditions = (assignedConditions: Condition[], optionalConditions:
 
 const handleSave = (): void => {
   let error = false;
+
+  assignedConditions.value.forEach(resolveAgeDraft);
+  optionalConditions.value.forEach(resolveAgeDraft);
 
   // Check if any emppty fields in Assigned Conditions
   for (const condition of assignedConditions.value) {
