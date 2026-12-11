@@ -576,7 +576,8 @@ async function goBack() {
 // A saved page index can reopen the last page, and an index past the end is
 // clamped there too. Submit checks every section because collectValues sends
 // every field. Errors render only for the page on screen, so jump to the first gap.
-function onSubmit() {
+// Drafts merge only the saved page, so persist this page before leaving it.
+async function onSubmit() {
   if (!isLastPage.value) return;
 
   const invalidSectionIndex = sections.value.findIndex((section) =>
@@ -589,7 +590,20 @@ function onSubmit() {
     return;
   }
 
-  currentPageIndex.value = invalidSectionIndex + (hasIntroPage.value ? 1 : 0);
+  const targetPageIndex = invalidSectionIndex + (hasIntroPage.value ? 1 : 0);
+  if (targetPageIndex !== currentPageIndex.value) {
+    const pageIndex = currentPageIndex.value;
+    // Same as Previous: a cleared answer still has to be written as null, or
+    // merge:true keeps the old Firestore value.
+    const didSave = await props.saveDraft(currentPageValues(), {
+      silent: true,
+      pageIndex: targetPageIndex,
+    });
+    if (!didSave) return;
+    if (currentPageIndex.value !== pageIndex) return;
+    currentPageIndex.value = targetPageIndex;
+  }
+
   clearAllFieldErrors();
   markRequiredErrors(invalidSection.fields);
 }

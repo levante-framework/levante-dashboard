@@ -693,8 +693,9 @@ describe('FormRenderer', () => {
   });
 
   it('stays on the last page when only that required answer is empty', async () => {
+    const saveDraft = vi.fn().mockResolvedValue(true);
     const { wrapper } = await mountForm(
-      vi.fn().mockResolvedValue(true),
+      saveDraft,
       {
         sampleApproach: ['convenience'],
         siteRecruitment: 'email',
@@ -706,9 +707,91 @@ describe('FormRenderer', () => {
     await flushPromises();
 
     expect(wrapper.emitted('submit')).toBeUndefined();
+    expect(saveDraft).not.toHaveBeenCalled();
     expect(wrapper.text()).toContain('Section 2 of 2');
     expect(wrapper.text()).toContain('How many students?');
     expect(wrapper.text()).toContain('This field is required');
+  });
+
+  it('saves the page being left when Submit jumps to an earlier gap', async () => {
+    const saveDraft = vi.fn().mockResolvedValue(true);
+    const { wrapper: edited } = await mountForm(saveDraft, undefined, [], 2);
+
+    await edited.getComponent({ name: 'InputText' }).vm.$emit('update:modelValue', '40');
+    await edited.get('form').trigger('submit');
+    await flushPromises();
+
+    expect(edited.emitted('submit')).toBeUndefined();
+    expect(edited.text()).toContain('Section 1 of 2');
+    expect(edited.text()).toContain('This field is required');
+    expect(saveDraft).toHaveBeenCalledWith({ numStudents: 40 }, { silent: true, pageIndex: 1 });
+
+    const { wrapper: cleared } = await mountForm(
+      saveDraft,
+      {
+        numStudents: 12,
+      },
+      [],
+      2,
+    );
+    await cleared.getComponent({ name: 'InputText' }).vm.$emit('update:modelValue', '');
+    await cleared.get('form').trigger('submit');
+    await flushPromises();
+
+    expect(cleared.emitted('submit')).toBeUndefined();
+    expect(cleared.text()).toContain('Section 1 of 2');
+    expect(saveDraft).toHaveBeenLastCalledWith({ numStudents: null }, { silent: true, pageIndex: 1 });
+  });
+
+  it('stays on the last page when the jump save fails', async () => {
+    const saveDraft = vi.fn().mockResolvedValue(false);
+    const { wrapper } = await mountForm(
+      saveDraft,
+      {
+        numStudents: 12,
+      },
+      [],
+      2,
+    );
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+
+    expect(wrapper.emitted('submit')).toBeUndefined();
+    expect(wrapper.text()).toContain('Section 2 of 2');
+    expect(wrapper.text()).not.toContain('How did you recruit?');
+    expect(saveDraft).toHaveBeenCalledWith({ numStudents: 12 }, { silent: true, pageIndex: 1 });
+  });
+
+  it('does not jump after Submit if the user left the page during save', async () => {
+    let finishSave: (ok: boolean) => void = () => {};
+    const saveDraft = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<boolean>((resolve) => {
+            finishSave = resolve;
+          }),
+      )
+      .mockResolvedValue(true);
+    const { wrapper } = await mountForm(saveDraft, { numStudents: 12 }, [], 2);
+
+    const submit = wrapper.get('form').trigger('submit');
+    await flushPromises();
+
+    await buttonByLabel(wrapper, 'Previous').trigger('click');
+    await flushPromises();
+    await buttonByLabel(wrapper, 'Previous').trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Please complete.');
+
+    finishSave(true);
+    await submit;
+    await flushPromises();
+
+    expect(wrapper.emitted('submit')).toBeUndefined();
+    expect(wrapper.text()).toContain('Please complete.');
+    expect(wrapper.text()).not.toContain('How did you recruit?');
+    expect(wrapper.text()).not.toContain('This field is required');
   });
 
   it('submits every field when earlier required answers are filled', async () => {
