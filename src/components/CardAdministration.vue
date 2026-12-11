@@ -59,7 +59,7 @@
                   Variant ID: {{ getAssessment(assessmentId).variantId }}
                 </div>
                 <div v-if="getAssessment(assessmentId).variantName">
-                  Variant Name: {{ getAssessment(assessmentId).variantName }}
+                  {{ getAssessment(assessmentId).variantName }}
                 </div>
                 <PvDataTable
                   striped-rows

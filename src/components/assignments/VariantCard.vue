@@ -3,7 +3,6 @@
     :id="hasControls ? variant.id : undefined"
     class="variant-card"
     :class="{
-      'variant-card--active': showContent,
       'variant-card--unregistered': !variant?.variant?.registered,
     }"
   >
@@ -61,12 +60,39 @@
         </div>
         <div :class="hasControls ? 'flex-col align-items-center gap-2' : 'w-full'">
           <p class="m-0">
-            <span class="font-semibold text-sm">Variant name: </span>
             <span class="text-sm">{{ resolveVariantDisplayName(variant.variant) }}</span>
           </p>
           <p v-if="hasControls && formattedAssignedConditions" class="m-0">
             <span class="font-semibold text-sm">Assigned to: </span>
             <span class="text-sm">{{ formattedAssignedConditions }}</span>
+          </p>
+          <p v-if="hasControls && assignedToChildren" class="m-0 flex align-items-center">
+            <span class="font-semibold text-sm">Ages: </span>
+            <span class="text-sm ml-1">{{ formattedAges }}</span>
+            <PvButton
+              class="variant-card__age-edit"
+              variant="link"
+              data-cy="button-edit-variant"
+              aria-label="Edit ages"
+              v-tooltip.top="getTooltip('Edit ages', { showDelay: 0 })"
+              @click="openAgeEditor"
+            >
+              <i class="pi pi-pencil"></i>
+            </PvButton>
+          </p>
+          <p v-if="hasControls && assignedToChildren" class="variant-card__optional m-0 flex align-items-center gap-1">
+            <span class="font-semibold text-sm">Task Optional</span>
+            <i
+              class="pi pi-info-circle variant-card__optional-info"
+              v-tooltip.top="getTooltip('Make users able to skip this task if assignment sets sequential task order to \'yes\'.', { showDelay: 0 })"
+            />
+            <span v-if="hasOptionalConditions" class="text-sm" data-cy="card-optional-custom">Custom</span>
+            <PvToggleSwitch
+              v-else
+              :model-value="optionalForAll"
+              data-cy="card-optional-for-all"
+              @update:model-value="setOptionalForAll"
+            />
           </p>
         </div>
       </div>
@@ -94,51 +120,15 @@
         ><i class="pi pi-chevron-right text-primary hover:text-white-alpha-90 p-2" style="font-size: 1rem"></i
       ></PvButton>
     </div>
-    <div v-else class="mr-0 pl-0 flex flex-column">
-      <EditVariantDialog
-        :assessment="variant"
-        :update-variant="updateVariant"
-        :pre-existing-assessment-info="preExistingAssessmentInfo"
-      />
-      <PvButton
-        v-if="variant.variant?.conditions?.assigned || variant.variant?.conditions?.optional"
-        class="surface-hover border-1 border-300 border-circle m-0 hover:bg-primary p-0 m-2"
-        @click="toggleShowContent()"
-        ><i :class="iconClass()" style="font-size: 1rem"></i
-      ></PvButton>
-    </div>
   </div>
-  <div v-if="showContent" class="variant-card__conditions">
-    <div v-for="section in conditionTables" :key="section.key" class="flex flex-column gap-2 w-full m-0 p-3">
-      <p class="font-bold m-0">{{ section.label }}</p>
-      <PvDataTable
-        class="p-datatable-small border-1 surface-border"
-        table-style="min-width:50vh"
-        :value="section.rows"
-        scrollable
-        scroll-height="300px"
-      >
-        <PvColumn
-          field="field"
-          header="Field"
-          style="width: 33%; text-align: left; padding-left: 1vh; padding: 0.8vh"
-        ></PvColumn>
-        <PvColumn field="op" header="Operation" style="width: 33%; text-align: left; padding-left: 1vh; padding: 0.8vh">
-        </PvColumn>
-        <PvColumn field="value" header="Value" style="width: 33%; text-align: left; padding-left: 1vh; padding: 0.8vh">
-        </PvColumn>
-      </PvDataTable>
-    </div>
-    <div v-if="variant.variant?.conditions?.optional === true" class="flex mt-3 flex-column w-full ml-3 pr-5">
-      <PvTag severity="success"> Task optional for all assigned users </PvTag>
-    </div>
-    <div
-      v-if="!variant.variant?.conditions?.assigned && !variant.variant?.conditions?.optional"
-      class="flex mt-2 flex-column w-full px-3 ml-3"
-    >
-      <PvTag severity="danger"> Assignment required for all participants </PvTag>
-    </div>
-  </div>
+  <EditVariantDialog
+    v-if="hasControls && assignedToChildren"
+    ref="ageEditor"
+    :show-trigger="false"
+    :assessment="variant"
+    :update-variant="updateVariant"
+    :pre-existing-assessment-info="preExistingAssessmentInfo"
+  />
   <PvDialog v-model:visible="visible" modal header="Parameters" :style="{ width: '50rem' }">
     <div class="flex gap-2 flex-column w-full pr-3">
       <VariantParamsTable :params="variant.variant.params" table-class="text-xl" />
@@ -154,11 +144,12 @@ import PvDataTable from 'primevue/datatable';
 import PvDialog from 'primevue/dialog';
 import PvPopover from 'primevue/popover';
 import PvTag from 'primevue/tag';
+import PvToggleSwitch from 'primevue/toggleswitch';
 import { computed, h, ref } from 'vue';
 import EditVariantDialog, { type PreExistingAssessmentInfo } from '@/components/assignments/EditVariantDialog.vue';
 import { getTooltip, resolveVariantDisplayName } from '@/helpers';
 import { useAuthStore } from '@/store/auth';
-import type { Condition, ConditionGroup, ConditionsStructure } from '@/types/assignmentConditions';
+import type { Condition, ConditionsStructure } from '@/types/assignmentConditions';
 import type { RoarUserType } from '@/types/userType';
 
 // +-------+
@@ -223,21 +214,90 @@ const { isUserSuperAdmin } = authStore;
 // +----------------+
 // | Reactive state |
 // +----------------+
-const showContent = ref<boolean>(false);
 const op = ref<InstanceType<typeof PvPopover> | null>(null);
 const visible = ref<boolean>(false);
+const ageEditor = ref<{ open: () => void } | null>(null);
+
+function openAgeEditor(): void {
+  ageEditor.value?.open();
+}
 
 // +----------+
 // | Computed |
 // +----------+
-const formattedAssignedConditions = computed((): string => {
+const AGE_OP_SYMBOL: Record<string, string> = {
+  LESS_THAN: '<',
+  GREATER_THAN: '>',
+  LESS_THAN_OR_EQUAL: '≤',
+  GREATER_THAN_OR_EQUAL: '≥',
+  EQUAL: '=',
+  NOT_EQUAL: '≠',
+};
+
+function assignedConditionList(): Condition[] {
   const conditions = props.variant.variant?.conditions?.assigned?.conditions;
-  if (!conditions || !Array.isArray(conditions) || conditions.length === 0) {
-    return '';
+  if (!conditions || !Array.isArray(conditions)) return [];
+  return conditions;
+}
+
+function isChildUserType(entry: Condition): boolean {
+  return entry.field === 'userType' && entry.op === 'EQUAL' && String(entry.value).toLowerCase() === 'student';
+}
+
+function formatAgeAmount(entry: Condition): string {
+  const raw = String(entry.value ?? '').trim();
+  if (!raw) return '';
+
+  const numeric = Number(raw);
+  if (entry.field === 'ageMonths' && Number.isFinite(numeric)) {
+    const years = Math.floor(numeric / 12);
+    const months = numeric % 12;
+    return months === 0 ? String(years) : `${years}y ${months}m`;
   }
 
+  return Number.isFinite(numeric) ? String(numeric) : raw;
+}
+
+function formatAgeCondition(entry: Condition): string {
+  const amount = formatAgeAmount(entry);
+  if (!amount) return '';
+  return `${AGE_OP_SYMBOL[entry.op] ?? ''}${amount}`;
+}
+
+const assignedToChildren = computed((): boolean => assignedConditionList().some(isChildUserType));
+
+const optionalSetting = computed(() => props.variant.variant?.conditions?.optional);
+
+const optionalForAll = computed((): boolean => optionalSetting.value === true);
+
+const hasOptionalConditions = computed((): boolean => {
+  const optional = optionalSetting.value;
+  return !!optional && optional !== true && optional.conditions.length > 0;
+});
+
+function setOptionalForAll(enabled: boolean): void {
+  if (hasOptionalConditions.value) return;
+  const next: ConditionsStructure = { ...(props.variant.variant?.conditions ?? {}) };
+  if (enabled) next.optional = true;
+  else delete next.optional;
+  props.updateVariant(props.variant.id, next);
+}
+
+const formattedAges = computed((): string => {
+  const labels = assignedConditionList()
+    .filter((entry) => entry.field === 'age' || entry.field === 'ageMonths')
+    .map(formatAgeCondition)
+    .filter((label) => label !== '');
+
+  return labels.length > 0 ? labels.join(', ') : 'All';
+});
+
+const formattedAssignedConditions = computed((): string => {
+  const conditions = assignedConditionList();
+  if (conditions.length === 0) return '';
+
   const processedStrings = conditions
-    .filter((entry) => entry.field !== 'age')
+    .filter((entry) => entry.field !== 'age' && entry.field !== 'ageMonths')
     .map((entry) => {
       const valueStr = String(entry.value ?? '');
       if (!valueStr) return '';
@@ -264,29 +324,6 @@ const formattedAssignedConditions = computed((): string => {
   return processedStrings.length > 0 ? processedStrings.join(', ') : '';
 });
 
-// Declared before conditionTables, which depends on it.
-const parseConditions = (group: ConditionGroup | undefined): Condition[] | undefined => {
-  return group?.conditions;
-};
-
-const conditionTables = computed(() => {
-  const sections: Array<{ key: string; label: string; rows: Condition[] }> = [];
-  const assigned = parseConditions(props.variant.variant?.conditions?.assigned);
-  if (assigned && assigned.length > 0) {
-    sections.push({ key: 'assigned', label: 'Assigned Conditions:', rows: assigned });
-  }
-
-  const optional = props.variant.variant?.conditions?.optional;
-  if (optional && optional !== true) {
-    const rows = parseConditions(optional);
-    if (rows && rows.length > 0) {
-      sections.push({ key: 'optional', label: 'Optional Conditions:', rows });
-    }
-  }
-
-  return sections;
-});
-
 // +---------+
 // | Methods |
 // +---------+
@@ -305,16 +342,6 @@ const handleMoveUp = (): void => {
 const handleMoveDown = (): void => {
   emit('moveDown', props.variant);
 };
-
-function toggleShowContent(): void {
-  showContent.value = !showContent.value;
-}
-
-function iconClass(): string {
-  return showContent.value
-    ? 'pi pi-chevron-up text-primary hover:text-white-alpha-90 p-2'
-    : 'pi pi-chevron-down text-primary hover:text-white-alpha-90 p-2';
-}
 
 const displayParamList = (inputObj: Record<string, unknown>): Array<{ key: string; value: unknown }> => {
   return _toPairs(inputObj).map(([key, value]) => ({ key, value }));
@@ -354,6 +381,35 @@ const toggle = (event: Event): void => {
   z-index: 1;
   transition: all 0.2s ease-out;
 
+  &__optional-info {
+    font-size: 0.75rem;
+    color: var(--text-color-secondary);
+    cursor: default;
+  }
+
+  &__optional {
+    --p-toggleswitch-width: 1.55rem;
+    --p-toggleswitch-height: 0.9rem;
+    --p-toggleswitch-handle-size: 0.65rem;
+    --p-toggleswitch-gap: 0.125rem;
+  }
+
+  &__age-edit {
+    width: auto;
+    height: auto;
+    margin-left: 0.35rem;
+    padding: 0.15rem;
+
+    .pi {
+      font-size: 1rem;
+      color: var(--primary-color);
+    }
+
+    &:hover .pi {
+      color: var(--primary-color);
+    }
+  }
+
   &__info-btn {
     padding: 0;
 
@@ -369,25 +425,14 @@ const toggle = (event: Event): void => {
     }
   }
 
-  &__conditions {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    margin: -0.75rem 0.75rem 0.75rem;
-    background: var(--surface-b);
-    border: 1px solid var(--surface-border);
-    border-top: none;
-    border-radius: 0 0 0.5rem 0.5rem;
-  }
-
-  &:hover, &.variant-card--active {
+  &:hover {
     background: var(--surface-hover);
   }
 
   &.variant-card--unregistered {
     border: 1px solid var(--bright-yellow);
 
-    &:hover, &.variant-card--active {
+    &:hover {
       background: rgba(var(--bright-yellow-rgb), 0.08);
       border: 1px solid var(--bright-yellow);
     }

@@ -8,6 +8,7 @@ import PvDataTable from 'primevue/datatable';
 import PvDialog from 'primevue/dialog';
 import PvPopover from 'primevue/popover';
 import PvTag from 'primevue/tag';
+import PvToggleSwitch from 'primevue/toggleswitch';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick, ref } from 'vue';
 import VariantCard, { type VariantObject } from '@/components/assignments/VariantCard.vue';
@@ -39,6 +40,7 @@ vi.mock('@/composables/usePermissions', () => ({
 interface VariantCardVm {
   displayParamList: (params: Record<string, unknown>) => Array<{ key: string; value: unknown }>;
   formattedAssignedConditions: string;
+  formattedAges: string;
 }
 
 const mockLanguages: VariantLanguageMapping[] = [
@@ -118,6 +120,7 @@ const mountOptions = {
       PvDialog,
       PvPopover,
       PvTag,
+      PvToggleSwitch,
     },
     plugins: [PrimeVue],
     directives: {
@@ -164,7 +167,6 @@ describe('VariantCard.vue', () => {
       expect(taskNameElement).toBeTruthy();
 
       const text = wrapper.text();
-      expect(text).toContain('Variant name:');
       expect(text).toContain(mockVariant.variant.displayName);
       expect(text).not.toContain(mockVariant.variant.name);
 
@@ -341,6 +343,126 @@ describe('VariantCard.vue', () => {
       ).toBe('Children');
     });
 
+    const formatAges = (conditions: Condition[]): string => {
+      const mockVariant = createMockVariant(findLanguage('en-US'));
+      mockVariant.variant.conditions = { assigned: { conditions } };
+
+      const wrapper = mount(VariantCard, {
+        ...mountOptions,
+        props: { ...mountOptions.props, variant: mockVariant, hasControls: true },
+      });
+
+      const formatted = (wrapper.vm as unknown as VariantCardVm).formattedAges;
+      wrapper.unmount();
+      return formatted;
+    };
+
+    it('shows Ages: All on a child card with no age condition', () => {
+      const mockVariant = createMockVariant(findLanguage('en-US'));
+      const wrapper = mount(VariantCard, {
+        ...mountOptions,
+        props: { ...mountOptions.props, variant: mockVariant, hasControls: true },
+      });
+
+      expect(wrapper.text()).toContain('Assigned to:');
+      expect(wrapper.text()).toContain('Children');
+      expect(wrapper.text()).toContain('Ages:');
+      expect(wrapper.text()).toContain('All');
+      const agesLine = wrapper.findAll('p').find((line) => line.text().includes('Ages:'));
+      expect(agesLine?.find('[data-cy="button-edit-variant"]').exists()).toBe(true);
+      expect(wrapper.text()).toContain('Task Optional');
+      expect(wrapper.find('[data-cy="card-optional-for-all"]').exists()).toBe(true);
+      expect(wrapper.findComponent(PvToggleSwitch).props('modelValue')).toBe(false);
+      wrapper.unmount();
+    });
+
+    it('shows an age condition with the comparison symbol', () => {
+      const mockVariant = createMockVariant(findLanguage('en-US'));
+      mockVariant.variant.conditions = {
+        assigned: {
+          conditions: [
+            { field: 'userType', op: 'EQUAL', value: 'student' },
+            { field: 'age', op: 'LESS_THAN_OR_EQUAL', value: '5' },
+          ],
+        },
+      };
+      const wrapper = mount(VariantCard, {
+        ...mountOptions,
+        props: { ...mountOptions.props, variant: mockVariant, hasControls: true },
+      });
+
+      expect(wrapper.text()).toContain('Ages:');
+      expect(wrapper.text()).toContain('≤5');
+      expect(wrapper.text()).not.toContain('<=5');
+      wrapper.unmount();
+    });
+
+    it.each([
+      [[{ field: 'userType', op: 'EQUAL', value: 'student' }], 'All'],
+      [
+        [
+          { field: 'userType', op: 'EQUAL', value: 'student' },
+          { field: 'age', op: 'GREATER_THAN_OR_EQUAL', value: '5' },
+          { field: 'age', op: 'LESS_THAN', value: '8' },
+        ],
+        '≥5, <8',
+      ],
+      [
+        [
+          { field: 'userType', op: 'EQUAL', value: 'student' },
+          { field: 'ageMonths', op: 'EQUAL', value: 66 },
+        ],
+        '=5y 6m',
+      ],
+    ])('formats age conditions as %s', (conditions, expected) => {
+      expect(formatAges(conditions)).toBe(expected);
+    });
+
+    it('does not show Ages on a caregiver card', () => {
+      const mockVariant = createMockVariant(findLanguage('en-US'));
+      mockVariant.variant.conditions = {
+        assigned: { conditions: [{ field: 'userType', op: 'EQUAL', value: 'parent' }] },
+      };
+      const wrapper = mount(VariantCard, {
+        ...mountOptions,
+        props: { ...mountOptions.props, variant: mockVariant, hasControls: true },
+      });
+
+      expect(wrapper.text()).toContain('Caregivers');
+      expect(wrapper.text()).not.toContain('Ages:');
+      expect(wrapper.find('[data-cy="button-edit-variant"]').exists()).toBe(false);
+      expect(wrapper.find('[data-cy="card-optional-for-all"]').exists()).toBe(false);
+      wrapper.unmount();
+    });
+
+    it('turns make-task-optional on from the card and blocks it when optional conditions exist', () => {
+      const updateVariant = vi.fn();
+      const withConditions = createMockVariant(findLanguage('en-US'));
+      withConditions.variant.conditions = {
+        assigned: { op: 'AND', conditions: [{ field: 'userType', op: 'EQUAL', value: 'student' }] },
+        optional: { op: 'AND', conditions: [{ field: 'ageMonths', op: 'EQUAL', value: 66 }] },
+      };
+      const blocked = mount(VariantCard, {
+        ...mountOptions,
+        props: { ...mountOptions.props, variant: withConditions, hasControls: true, updateVariant },
+      });
+      expect(blocked.find('[data-cy="card-optional-for-all"]').exists()).toBe(false);
+      expect(blocked.text()).toContain('Custom');
+      blocked.unmount();
+
+      const plain = createMockVariant(findLanguage('en-US'));
+      const wrapper = mount(VariantCard, {
+        ...mountOptions,
+        props: { ...mountOptions.props, variant: plain, hasControls: true, updateVariant },
+      });
+      wrapper.findComponent(PvToggleSwitch).vm.$emit('update:modelValue', true);
+      expect(updateVariant).toHaveBeenCalledWith(plain.id, {
+        assigned: { conditions: [{ field: 'userType', op: 'EQUAL', value: 'student' }] },
+        optional: true,
+      });
+      wrapper.unmount();
+    });
+
     it('joins multiple userType conditions with a comma', () => {
       expect(
         formatAssignedConditions([
@@ -394,7 +516,6 @@ describe('VariantCard.vue', () => {
 
       await nextTick();
 
-      expect(wrapper.text()).toContain('Variant name:');
       expect(wrapper.text()).toContain('legacy-internal-name');
 
       wrapper.unmount();
