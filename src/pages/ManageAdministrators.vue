@@ -33,7 +33,7 @@
           </div>
           <div class="flex flex-column align-items-end gap-1">
             <PermissionGuard :required-role="ROLES.ADMIN">
-              <PvButton :disabled="isAddResearcherButtonDisabled" @click="isAdministratorModalVisible = true">
+              <PvButton :disabled="isAddResearcherButtonDisabled" data-wizard="add-researcher" @click="isAdministratorModalVisible = true">
                 <i class="pi pi-plus"></i>Add Researcher
               </PvButton>
             </PermissionGuard>
@@ -75,6 +75,7 @@
           </div>
           <RoarDataTable
             v-else
+            data-wizard="researchers-table"
             key="administrators-researchers"
             sortable
             :allow-filtering="false"
@@ -185,7 +186,7 @@ import PvTabList from 'primevue/tablist';
 import PvTabs from 'primevue/tabs';
 import { useConfirm } from 'primevue/useconfirm';
 import { useToast } from 'primevue/usetoast';
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import DocsButton from '@/components/DocsButton.vue';
 import LevanteSpinner from '@/components/LevanteSpinner.vue';
 import AddAdministratorModal from '@/components/modals/AddAdministratorModal.vue';
@@ -198,6 +199,7 @@ import { ROLES } from '@/constants/roles';
 import { TOAST_DEFAULT_LIFE_DURATION } from '@/constants/toasts';
 import { logger } from '@/logger';
 import { useAuthStore } from '@/store/auth';
+import { registerWizardBeforeStart } from '@/wizard';
 
 interface AdministratorName {
   first?: string;
@@ -249,6 +251,14 @@ const { can, hasRole, permissionsLoaded } = usePermissions();
 
 const isUserSuperAdminComputed = computed(() => authStore.isUserSuperAdmin());
 const adminPageTab = ref<'researchers' | 'super-admins'>('researchers');
+
+// The researchers tour highlights controls on the Researchers tab. Show that tab before it starts.
+const unregisterWizardBeforeStart = registerWizardBeforeStart(async () => {
+  if (adminPageTab.value !== 'super-admins') return;
+  adminPageTab.value = 'researchers';
+  await nextTick();
+});
+onUnmounted(unregisterWizardBeforeStart);
 
 const canManageResearchers = computed(() => {
   if (!shouldUsePermissions.value) return true;

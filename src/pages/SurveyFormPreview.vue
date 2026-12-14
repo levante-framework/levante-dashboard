@@ -33,6 +33,7 @@
         :is-saving="isSaving"
         :is-complete="isComplete"
         :initial-responses="initialResponses"
+        :initial-page-index="initialPageIndex"
         :save-draft="onSave"
         @submit="onSubmit"
         @close="onClose"
@@ -85,13 +86,10 @@ const title = computed(() => {
 
 const { data, isLoading, isError, error } = useSurveyFormDefinitionQuery(formType, orgId, canLoad);
 
-const savedResponse = computed(() => {
-  return data.value?.savedResponses?.[0] as
-    | { responses?: Record<string, unknown>; status?: 'draft' | 'complete' }
-    | undefined;
-});
+const savedResponse = computed(() => data.value?.savedResponses?.[0]);
 
 const initialResponses = computed(() => savedResponse.value?.responses);
+const initialPageIndex = computed(() => savedResponse.value?.pageIndex);
 
 const versionTooltip = computed(() => {
   if (!data.value) return '';
@@ -124,7 +122,7 @@ function refreshSavedForm(savedFormType: SurveyFormType, savedOrgId: string) {
 async function persist(
   responses: Record<string, unknown>,
   status: 'draft' | 'complete',
-  options?: { silent?: boolean; awaitRefresh?: boolean },
+  options?: { silent?: boolean; awaitRefresh?: boolean; pageIndex?: number },
 ): Promise<boolean> {
   if (!data.value) return false;
   const savedFormType = formType.value;
@@ -140,6 +138,7 @@ async function persist(
       formVersion,
       responses,
       status,
+      ...(typeof options?.pageIndex === 'number' ? { pageIndex: options.pageIndex } : {}),
     });
     if (stillOnSavedOrg()) persistedStatus.value = status;
     const refresh = refreshSavedForm(savedFormType, savedOrgId);
@@ -166,7 +165,7 @@ async function persist(
   }
 }
 
-function onSave(values: Record<string, unknown>, options?: { silent?: boolean }) {
+function onSave(values: Record<string, unknown>, options?: { silent?: boolean; pageIndex?: number }) {
   const status =
     persistedStatus.value === 'complete' || savedResponse.value?.status === 'complete' ? 'complete' : 'draft';
   return persist(values, status, options);
