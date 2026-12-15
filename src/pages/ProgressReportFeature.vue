@@ -276,6 +276,7 @@ import { APP_ROUTES } from '@/constants/routes';
 import { administrationsRepository } from '@/firebase/repositories/AdministrationsRepository';
 import { usersRepository } from '@/firebase/repositories/UsersRepository';
 import { getTooltip, normalizeToLowercase } from '@/helpers';
+import { deriveNextCsvFilename, sanitizeCsvFilename } from '@/helpers/csv';
 import { getDynamicRouterPath } from '@/helpers/getDynamicRouterPath';
 import { setBarChartData, setBarChartOptions } from '@/helpers/plotting';
 import { exportCsv } from '@/helpers/query/utils';
@@ -617,17 +618,23 @@ const resetFilters = () => {
   filterGrades.value = [];
 };
 
+const progressExportFilename = (scope) => {
+  const administrationTitle = administration.value?.name ?? 'progress';
+  const orgName = orgDoc.value?.name ?? 'organization';
+  const base = `progress-report-${_kebabCase(administrationTitle)}-${_kebabCase(orgName) || 'org'}`;
+  const filename = scope === 'selected' ? `${base}-selected` : base;
+
+  return deriveNextCsvFilename(sanitizeCsvFilename(filename), { timestamp: new Date() });
+};
+
 const exportSelected = (selectedRows) => {
   const computedExportData = buildExportData(selectedRows);
-  exportCsv(computedExportData, 'progress-selected.csv');
+  exportCsv(computedExportData, progressExportFilename('selected'));
 };
 
 const exportAll = async () => {
   const computedExportData = buildExportData(computedProgressData.value);
-  const administrationTitle = administration.value?.name ?? 'progress';
-  const orgName = orgDoc.value?.name ?? 'organization';
-  const formattedFileName = `progress-report-${_kebabCase(administrationTitle)}-${_kebabCase(orgName) || 'org'}.csv`;
-  exportCsv(computedExportData, formattedFileName);
+  exportCsv(computedExportData, progressExportFilename('all'));
 };
 
 const progressReportColumns = computed(() => {

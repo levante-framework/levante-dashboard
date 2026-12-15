@@ -556,7 +556,7 @@ describe('ProgressReportFeature.vue', () => {
           'Vocabulary Public Completed at': '--',
         },
       ],
-      'progress-report-winter-progress-assignment-north-district.csv',
+      expect.stringMatching(/^progress-report-winter-progress-assignment-north-district__\d{8}-\d{4}\.csv$/),
     );
     expect(mockExportCsv).toHaveBeenNthCalledWith(
       2,
@@ -572,7 +572,7 @@ describe('ProgressReportFeature.vue', () => {
           'Vocabulary Public Completed at': new Date('2024-01-12T00:00:00.000Z').toLocaleString(),
         },
       ],
-      'progress-selected.csv',
+      expect.stringMatching(/^progress-report-winter-progress-assignment-north-district-selected__\d{8}-\d{4}\.csv$/),
     );
   });
 
