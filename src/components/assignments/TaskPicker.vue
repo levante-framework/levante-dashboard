@@ -244,7 +244,7 @@ const GROUPED_TASKS: Record<string, string[]> = {
   ],
   'Executive Function': ['Hearts & Flowers', 'Same & Different', 'Memory'],
   Math: ['Math'],
-  Reasoning: ['Pattern Matching'],
+  Reasoning: ['Pattern Matching', 'Adult Reasoning'],
   'Spatial Cognition': ['Shape Rotation'],
   'Social Cognition': ['Stories'],
   Surveys: ['Child Survey', 'Caregiver Survey', 'Teacher Survey'],
