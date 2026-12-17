@@ -557,6 +557,7 @@ const appendTaskProgressColumns = (row, tasks = []) => {
 
 const buildProgressExportRow = (user, tasks = []) => {
   const tableRow = {
+    Assignment: assignmentDisplayName.value,
     UID: _get(user, 'userId') ?? '',
     'User Login': _get(user, 'username') ?? '',
     'User Type': _startCase(normalizeUserTypeForDisplay(_get(user, 'userType') ?? '')),

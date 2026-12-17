@@ -64,15 +64,15 @@ export function deriveNextCsvFilename(
 
 /**
  * Sanitize a raw string into a safe CSV filename base (without extension):
- * trims, collapses any run of characters outside [A-Za-z0-9-_] into a single
- * dash, and strips leading/trailing dashes.
+ * trims, collapses any run of characters outside Unicode letters, ASCII digits,
+ * and `_` `-` into a single dash, and strips leading/trailing dashes.
  * @param name The raw filename base
  * @returns The sanitized filename base
  */
 export function sanitizeCsvFilename(name: string): string {
   return name
     .trim()
-    .replace(/[^a-z0-9-_]+/gi, '-')
+    .replace(/[^\p{L}0-9_-]+/gu, '-')
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '');
 }

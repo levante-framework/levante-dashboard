@@ -84,6 +84,12 @@ describe('sanitizeCsvFilename', () => {
     expect(sanitizeCsvFilename('Group_1-A2')).toBe('Group_1-A2');
   });
 
+  it('keeps letters from other scripts and still replaces symbols with a dash', () => {
+    expect(sanitizeCsvFilename('progress-report-בית-ספר')).toBe('progress-report-בית-ספר');
+    expect(sanitizeCsvFilename('progress-report-مدرسة')).toBe('progress-report-مدرسة');
+    expect(sanitizeCsvFilename('בית: ספר')).toBe('בית-ספר');
+  });
+
   it('returns an empty string when nothing survives sanitization', () => {
     expect(sanitizeCsvFilename('   ')).toBe('');
     expect(sanitizeCsvFilename('@#$%')).toBe('');
