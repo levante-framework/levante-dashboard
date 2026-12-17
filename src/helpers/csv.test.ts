@@ -90,6 +90,13 @@ describe('sanitizeCsvFilename', () => {
     expect(sanitizeCsvFilename('בית: ספר')).toBe('בית-ספר');
   });
 
+  it('keeps combining marks attached instead of turning them into dashes', () => {
+    expect(sanitizeCsvFilename('ש\u05B8לו\u05B9ם')).toBe('ש\u05B8לו\u05B9ם');
+    expect(sanitizeCsvFilename('م\u064Eدرسة')).toBe('م\u064Eدرسة');
+    expect(sanitizeCsvFilename('na\u0303me')).toBe('na\u0303me');
+    expect(sanitizeCsvFilename('ש\u05B8לו\u05B9ם: בית')).toBe('ש\u05B8לו\u05B9ם-בית');
+  });
+
   it('returns an empty string when nothing survives sanitization', () => {
     expect(sanitizeCsvFilename('   ')).toBe('');
     expect(sanitizeCsvFilename('@#$%')).toBe('');
