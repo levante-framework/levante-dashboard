@@ -386,6 +386,23 @@ describe('VariantCard.vue', () => {
 
       const pencil = wrapper.find('[data-cy="button-edit-variant"]');
       expect(pencil.attributes('disabled')).toBeDefined();
+      expect(wrapper.find('[data-cy="card-optional-for-all"]').exists()).toBe(true);
+      wrapper.unmount();
+    });
+
+    it('says set by assignment when assignment conditions include optional age rules', () => {
+      const mockVariant = createMockVariant(findLanguage('en-US'));
+      mockVariant.variant.conditions = {
+        assigned: { op: 'AND', conditions: [{ field: 'userType', op: 'EQUAL', value: 'student' }] },
+        optional: { op: 'AND', conditions: [{ field: 'ageMonths', op: 'GREATER_THAN', value: 36 }] },
+      };
+      const wrapper = mount(VariantCard, {
+        ...mountOptions,
+        props: { ...mountOptions.props, variant: mockVariant, hasControls: true, lockAgeEdit: true },
+      });
+
+      expect(wrapper.find('[data-cy="card-optional-for-all"]').exists()).toBe(false);
+      expect(wrapper.find('[data-cy="card-optional-custom"]').text()).toBe('set by assignment');
       wrapper.unmount();
     });
 

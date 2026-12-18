@@ -96,7 +96,9 @@
               class="pi pi-info-circle variant-card__optional-info"
               v-tooltip.top="getTooltip('Make users able to skip this task if assignment sets sequential task order to \'yes\'.', { showDelay: 0 })"
             />
-            <span v-if="hasOptionalConditions" class="text-sm" data-cy="card-optional-custom">Custom</span>
+            <span v-if="hasOptionalConditions" class="text-sm" data-cy="card-optional-custom">{{
+              lockAgeEdit ? 'set by assignment' : 'Custom'
+            }}</span>
             <PvToggleSwitch
               v-else
               :model-value="optionalForAll"

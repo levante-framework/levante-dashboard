@@ -989,6 +989,7 @@ describe('TaskPicker', () => {
       expect(saved[0]?.variant.conditions).toEqual(withAge);
       expect(saved[1]?.variant.conditions).toEqual(withAge);
       expect(cardsIn(wrapper, true)[0]?.find('[data-cy="button-edit-variant"]').attributes('disabled')).toBeDefined();
+      expect(cardsIn(wrapper, true)[0]?.find('[data-cy="card-optional-for-all"]').exists()).toBe(true);
 
       confirmRequire.mockClear();
       await wrapper.get('[data-cy="button-assignment-conditions"]').trigger('click');
@@ -1001,6 +1002,37 @@ describe('TaskPicker', () => {
       expect(cleared[0]?.variant.conditions).toEqual(assignedTo('student'));
       expect(cleared[1]?.variant.conditions).toEqual(assignedTo('student'));
       expect(cardsIn(wrapper, true)[0]?.find('[data-cy="button-edit-variant"]').attributes('disabled')).toBeUndefined();
+    });
+
+    it('replaces the optional toggle when assignment conditions include an optional age', async () => {
+      const stories = createVariant({
+        id: 'stories',
+        taskId: 'stories',
+        taskName: 'Stories',
+        displayName: 'Stories',
+        conditions: assignedTo('student'),
+      });
+      const wrapper = mountPicker({ inputVariants: [stories] });
+
+      await wrapper.get('[data-cy="button-assignment-conditions"]').trigger('click');
+      const assignmentDialog = wrapper
+        .findAllComponents({ name: 'EditVariantDialog' })
+        .find((dialog) => dialog.props('assignmentLevel') === true);
+      if (!assignmentDialog) throw new Error('assignment dialog not found');
+      const saveAssignment = assignmentDialog.props('updateVariant') as (
+        id: string,
+        conditions: VariantObject['variant']['conditions'],
+      ) => void;
+      saveAssignment('assignment-level-conditions', {
+        assigned: { op: 'AND', conditions: [{ field: 'ageMonths', op: 'GREATER_THAN', value: 60 }] },
+        optional: { op: 'AND', conditions: [{ field: 'ageMonths', op: 'GREATER_THAN', value: 36 }] },
+      });
+      await nextTick();
+
+      const card = cardsIn(wrapper, true)[0];
+      expect(card?.find('[data-cy="card-optional-for-all"]').exists()).toBe(false);
+      expect(card?.find('[data-cy="card-optional-custom"]').text()).toBe('set by assignment');
+      expect(card?.find('[data-cy="button-edit-variant"]').attributes('disabled')).toBeDefined();
     });
 
     it('shows a saved shared age in the assignment editor and keeps it on save', async () => {
