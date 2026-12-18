@@ -8,9 +8,16 @@ import useAdministrationsListQuery from '@/composables/queries/useAdministration
 import { useGetOrgInformationStatusQuery } from '@/composables/queries/useGetOrgInformationStatusQuery';
 import { useGetSiteOverviewQuery } from '@/composables/queries/useGetSiteOverviewQuery';
 import { ORG_TYPES } from '@/constants/orgTypes';
+import { ROLES } from '@/constants/roles';
 import HomeAdministrator from '@/pages/HomeAdministrator.vue';
 import ViewAssignments from '@/pages/ViewAssignments.vue';
 import { useAuthStore } from '@/store/auth';
+import { useLevanteStore } from '@/store/levante';
+import { runWizard } from '@/wizard';
+
+vi.mock('@/wizard', () => ({
+  runWizard: vi.fn(),
+}));
 
 vi.mock('@/composables/queries/useGetSiteOverviewQuery', () => ({
   useGetSiteOverviewQuery: vi.fn(),
@@ -94,13 +101,18 @@ const mockOverviewQuery = ({ data = undefined, isLoading = false } = {}) => {
   });
 };
 
-const mountPage = () => {
+const mountPage = ({ wizardSteps = [], superAdmin = false } = {}) => {
   const pinia = createTestingPinia({ stubActions: false, createSpy: vi.fn });
 
   const authStore = useAuthStore(pinia);
   authStore.currentSite = 'site-1';
-  authStore.userData = { displayName: 'Ada Lovelace' };
+  authStore.userData = superAdmin
+    ? { displayName: 'Ada Lovelace', roles: [{ role: ROLES.SUPER_ADMIN }] }
+    : { displayName: 'Ada Lovelace' };
   authStore.roarfirekit = { initialized: true };
+
+  const levanteStore = useLevanteStore(pinia);
+  levanteStore.wizardSteps = wizardSteps;
 
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
@@ -116,7 +128,7 @@ const mountPage = () => {
     },
   });
 
-  return { wrapper, authStore };
+  return { wrapper, authStore, levanteStore };
 };
 
 describe('HomeAdministrator', () => {
@@ -370,6 +382,51 @@ describe('HomeAdministrator', () => {
 
     const createLinks = wrapper.findAll('[data-cy="router-link"]').filter((el) => el.text().includes('Create'));
     expect(createLinks.length).toBe(3);
+  });
+
+  describe('wizard auto-start', () => {
+    const steps = [{ element: '[data-wizard="home-admin"]', popover: { title: 'Welcome' } }];
+
+    it('starts the tour once the overview is loaded and steps are present', async () => {
+      mountPage({ wizardSteps: steps });
+      await flushPromises();
+
+      expect(runWizard).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not start while the overview is still loading', async () => {
+      mockOverviewQuery({ isLoading: true });
+
+      mountPage({ wizardSteps: steps });
+      await flushPromises();
+
+      expect(runWizard).not.toHaveBeenCalled();
+    });
+
+    it('does not start when there are no wizard steps', async () => {
+      mountPage({ wizardSteps: [] });
+      await flushPromises();
+
+      expect(runWizard).not.toHaveBeenCalled();
+    });
+
+    it('does not start for a super admin', async () => {
+      mountPage({ wizardSteps: steps, superAdmin: true });
+      await flushPromises();
+
+      expect(runWizard).not.toHaveBeenCalled();
+    });
+
+    it('starts when steps arrive after the overview has loaded', async () => {
+      const { levanteStore } = mountPage({ wizardSteps: [] });
+      await flushPromises();
+      expect(runWizard).not.toHaveBeenCalled();
+
+      levanteStore.wizardSteps = steps;
+      await flushPromises();
+
+      expect(runWizard).toHaveBeenCalledTimes(1);
+    });
   });
 });
 

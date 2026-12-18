@@ -10,6 +10,11 @@ const welcomeTarget = '[data-wizard="home-admin"]';
 const editAssignmentTarget = '[data-wizard="edit-assignment"]';
 const remoteCache = new Map<string, Array<DriveStep>>();
 
+// Requests can resolve out of order; only the latest may write the shared
+// wizardSteps store, so a slower earlier response can still fill the
+// (route-keyed) cache but never clobber the current page.
+let latestWizardRequestId = 0;
+
 const tourDismissedValue = 'true';
 const tourDismissedKey = (userId: string) => `levanteTourDismissed:${userId}`;
 
@@ -299,8 +304,17 @@ export const clearWizardSteps = () => {
 export const fetchWizardSteps = async (wizard: string) => {
   if (!wizard.trim().length) return null;
 
+  const requestId = ++latestWizardRequestId;
+  const isStale = () => requestId !== latestWizardRequestId;
+
   const levanteStore = useLevanteStore();
   const { setWizardSteps } = levanteStore;
+
+  // Drop the previous route's steps up front so a consumer (e.g. the Home
+  // auto-start) can't start a tour with stale steps while this request is in
+  // flight; a cache hit repopulates synchronously below.
+  setWizardSteps([]);
+
   const filename = wizard.replace(/\.json$/, '');
   const cached = remoteCache.get(filename);
   if (cached) {
@@ -310,28 +324,51 @@ export const fetchWizardSteps = async (wizard: string) => {
 
   const url = `${LEVANTE_TRANSLATIONS}/wizards/${filename}.json`;
 
+  // Definitive miss: cache it so repeat navigations don't re-fetch. The cache
+  // is route-keyed and safe to write even when this request is stale; only the
+  // store write is gated.
+  const cacheMiss = () => {
+    remoteCache.set(filename, []);
+    if (!isStale()) clearWizardSteps();
+    return null;
+  };
+
+  // Transient failure: leave the cache untouched so a later navigation retries.
+  const transientFailure = () => {
+    if (!isStale()) clearWizardSteps();
+    return null;
+  };
+
+  let response: Response;
   try {
-    const response = await fetch(url);
-    if (!response.ok) {
-      clearWizardSteps();
-      return null;
-    }
-
-    const data = await response.json();
-    if (!data || typeof data !== 'object') {
-      clearWizardSteps();
-      return null;
-    }
-
-    setWizardSteps(data as Array<DriveStep>);
-    remoteCache.set(filename, data as Array<DriveStep>);
-
-    return data;
+    response = await fetch(url);
   } catch (error) {
     logger.capture('Failed to fetch wizard steps', { error });
-    clearWizardSteps();
-    return null;
+    return transientFailure();
   }
+
+  if (!response.ok) {
+    // Only a missing file (404/410) is a stable miss; other statuses may be
+    // temporary, so retry.
+    const isMissing = response.status === 404 || response.status === 410;
+    return isMissing ? cacheMiss() : transientFailure();
+  }
+
+  let data: unknown;
+  try {
+    data = await response.json();
+  } catch (error) {
+    // Invalid JSON (SyntaxError) is a stable miss; a body-read drop (any other
+    // error) is transient.
+    return error instanceof SyntaxError ? cacheMiss() : transientFailure();
+  }
+  if (!data || typeof data !== 'object') return cacheMiss();
+
+  const steps = data as Array<DriveStep>;
+  remoteCache.set(filename, steps);
+  if (!isStale()) setWizardSteps(steps);
+
+  return data;
 };
 
 export const resolveWizardSteps = (...sources: Array<Array<DriveStep> | undefined>): Array<DriveStep> | undefined =>
@@ -397,8 +434,6 @@ interface RunWizardOptions {
 }
 
 export const runWizard = ({ config = {}, driver = driverjs(), force = false, steps = [] }: RunWizardOptions = {}) => {
-  if ((import.meta.env.VITE_FIREBASE_PROJECT ?? 'PROD').toUpperCase() !== 'DEV') return;
-
   const levanteStore = useLevanteStore();
   const { wizardSteps } = storeToRefs(levanteStore);
   const userId = useAuthStore().getUid();

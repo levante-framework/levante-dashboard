@@ -404,9 +404,10 @@ router.beforeEach(async (to: RouteLocationNormalized, _from: RouteLocationNormal
     return next({ name: 'Home' });
   }
 
-  if ((import.meta.env.VITE_FIREBASE_PROJECT ?? 'PROD').toUpperCase() === 'DEV') {
-    await fetchWizardSteps(String(to.name));
-  }
+  // Named routes only: a symbol/undefined name would fetch a bogus
+  // `undefined.json`. Fire-and-forget so navigation isn't blocked;
+  // fetchWizardSteps never rejects and writes its result to the store.
+  if (typeof to.name === 'string') void fetchWizardSteps(to.name);
 
   return next();
 });

@@ -6,8 +6,11 @@ import { createPinia, setActivePinia } from 'pinia';
 import PrimeVue from 'primevue/config';
 import PvSelect from 'primevue/select';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LEVANTE_TRANSLATIONS } from '@/constants/bucket';
+import { logger } from '@/logger';
 import { useAuthStore } from '@/store/auth';
-import { registerWizardBeforeStart, registerWizardNextClick, runWizard } from './index';
+import { useLevanteStore } from '@/store/levante';
+import { fetchWizardSteps, registerWizardBeforeStart, registerWizardNextClick, runWizard } from './index';
 
 type OnNextClick = NonNullable<NonNullable<DriveStep['popover']>['onNextClick']>;
 type NextOpts = Parameters<OnNextClick>[2];
@@ -118,7 +121,6 @@ describe('wizard steps', () => {
     setActivePinia(createPinia());
     localStorage.clear();
     document.body.replaceChildren();
-    vi.stubEnv('VITE_FIREBASE_PROJECT', 'DEV');
   });
 
   afterEach(() => {
@@ -811,12 +813,11 @@ describe('wizard steps', () => {
       expect(driveCallsDuringHandler).toBe(0);
     });
 
-    it('does not run handlers when the wizard will not start', () => {
-      vi.stubEnv('VITE_FIREBASE_PROJECT', 'PROD');
+    it('does not run handlers when there are no steps', () => {
       const handler = vi.fn();
       cleanups.push(registerWizardBeforeStart(handler));
       const driver = createDriver();
-      run(driver, [previousStep]);
+      runWizard({ driver: driver as unknown as Driver, force: true });
 
       expect(handler).not.toHaveBeenCalled();
       expect(driver.drive).not.toHaveBeenCalled();
@@ -857,6 +858,203 @@ describe('wizard steps', () => {
       const other = createDriver();
       runWizard({ driver: other as unknown as Driver, steps: [previousStep] });
       expect(other.drive).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe('fetchWizardSteps', () => {
+    const steps: Array<DriveStep> = [{ element: '[data-wizard="home-admin"]', popover: { title: 'Welcome' } }];
+
+    const okResponse = (data: unknown) => ({ ok: true, json: () => Promise.resolve(data) }) as Response;
+    const notOkResponse = (status = 404) => ({ ok: false, status, json: () => Promise.resolve(null) }) as Response;
+    const unparseableResponse = () =>
+      ({ ok: true, json: () => Promise.reject(new SyntaxError('Unexpected end of JSON input')) }) as Response;
+    const bodyReadErrorResponse = () =>
+      ({ ok: true, json: () => Promise.reject(new TypeError('network error')) }) as Response;
+
+    // The remote cache is module-level and persists across tests, so each test
+    // uses its own name.
+    const currentSteps = () => useLevanteStore().wizardSteps;
+
+    const deferred = <T>() => {
+      let resolve!: (value: T) => void;
+      const promise = new Promise<T>((r) => {
+        resolve = r;
+      });
+      return { promise, resolve };
+    };
+
+    let fetchMock: ReturnType<typeof vi.fn>;
+
+    beforeEach(() => {
+      fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('ignores an empty wizard name without fetching', async () => {
+      const result = await fetchWizardSteps('   ');
+
+      expect(result).toBeNull();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('stores fetched steps and serves repeat calls from cache', async () => {
+      fetchMock.mockResolvedValue(okResponse(steps));
+
+      const first = await fetchWizardSteps('home-success');
+
+      expect(first).toEqual(steps);
+      expect(currentSteps()).toEqual(steps);
+      expect(fetchMock).toHaveBeenCalledOnce();
+      expect(fetchMock).toHaveBeenCalledWith(`${LEVANTE_TRANSLATIONS}/wizards/home-success.json`);
+
+      await fetchWizardSteps('home-success');
+
+      expect(fetchMock).toHaveBeenCalledOnce();
+      expect(currentSteps()).toEqual(steps);
+    });
+
+    it('caches a missing wizard file so repeat navigations do not re-fetch', async () => {
+      fetchMock.mockResolvedValue(notOkResponse());
+
+      const first = await fetchWizardSteps('missing-tour');
+
+      expect(first).toBeNull();
+      expect(currentSteps()).toEqual([]);
+      expect(fetchMock).toHaveBeenCalledOnce();
+
+      await fetchWizardSteps('missing-tour');
+
+      expect(fetchMock).toHaveBeenCalledOnce();
+      expect(currentSteps()).toEqual([]);
+    });
+
+    it('does not cache a transient HTTP error, so a later navigation retries', async () => {
+      fetchMock.mockResolvedValueOnce(notOkResponse(503));
+
+      const first = await fetchWizardSteps('server-error-tour');
+
+      expect(first).toBeNull();
+      expect(currentSteps()).toEqual([]);
+      expect(fetchMock).toHaveBeenCalledOnce();
+
+      fetchMock.mockResolvedValueOnce(okResponse(steps));
+      const second = await fetchWizardSteps('server-error-tour');
+
+      expect(second).toEqual(steps);
+      expect(currentSteps()).toEqual(steps);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('caches malformed wizard JSON as no steps', async () => {
+      fetchMock.mockResolvedValue(okResponse('not an object'));
+
+      await fetchWizardSteps('malformed-tour');
+
+      expect(currentSteps()).toEqual([]);
+      expect(fetchMock).toHaveBeenCalledOnce();
+
+      await fetchWizardSteps('malformed-tour');
+
+      expect(fetchMock).toHaveBeenCalledOnce();
+    });
+
+    it('caches an empty or unparseable file as no steps, without logging', async () => {
+      const captureSpy = vi.spyOn(logger, 'capture').mockImplementation(() => {});
+      fetchMock.mockResolvedValue(unparseableResponse());
+
+      const first = await fetchWizardSteps('empty-tour');
+
+      expect(first).toBeNull();
+      expect(currentSteps()).toEqual([]);
+      expect(fetchMock).toHaveBeenCalledOnce();
+      expect(captureSpy).not.toHaveBeenCalled();
+
+      await fetchWizardSteps('empty-tour');
+
+      expect(fetchMock).toHaveBeenCalledOnce();
+
+      captureSpy.mockRestore();
+    });
+
+    it('does not cache a dropped-connection body read, so a later navigation retries', async () => {
+      fetchMock.mockResolvedValueOnce(bodyReadErrorResponse());
+
+      const first = await fetchWizardSteps('body-drop-tour');
+
+      expect(first).toBeNull();
+      expect(currentSteps()).toEqual([]);
+      expect(fetchMock).toHaveBeenCalledOnce();
+
+      fetchMock.mockResolvedValueOnce(okResponse(steps));
+      const second = await fetchWizardSteps('body-drop-tour');
+
+      expect(second).toEqual(steps);
+      expect(currentSteps()).toEqual(steps);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not cache a network error, so a later navigation retries', async () => {
+      const captureSpy = vi.spyOn(logger, 'capture').mockImplementation(() => {});
+      fetchMock.mockRejectedValueOnce(new Error('network down'));
+
+      const first = await fetchWizardSteps('flaky-tour');
+
+      expect(first).toBeNull();
+      expect(currentSteps()).toEqual([]);
+      expect(captureSpy).toHaveBeenCalledOnce();
+
+      fetchMock.mockResolvedValueOnce(okResponse(steps));
+      const second = await fetchWizardSteps('flaky-tour');
+
+      expect(second).toEqual(steps);
+      expect(currentSteps()).toEqual(steps);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+
+      captureSpy.mockRestore();
+    });
+
+    it('clears the previous route steps up front, before the new route resolves', async () => {
+      useLevanteStore().setWizardSteps([{ element: '[data-wizard="old"]', popover: { title: 'Old' } }]);
+
+      const pending = deferred<Response>();
+      fetchMock.mockReturnValueOnce(pending.promise);
+
+      const inFlight = fetchWizardSteps('fresh-tour');
+
+      // Cleared synchronously, so a consumer can't auto-start a stale tour
+      // before this resolves.
+      expect(currentSteps()).toEqual([]);
+
+      pending.resolve(okResponse(steps));
+      await inFlight;
+
+      expect(currentSteps()).toEqual(steps);
+    });
+
+    it('ignores a stale response that resolves after a newer request', async () => {
+      const stepsA: Array<DriveStep> = [{ element: '[data-wizard="a"]', popover: { title: 'A' } }];
+      const stepsB: Array<DriveStep> = [{ element: '[data-wizard="b"]', popover: { title: 'B' } }];
+      const a = deferred<Response>();
+      const b = deferred<Response>();
+      fetchMock.mockReturnValueOnce(a.promise).mockReturnValueOnce(b.promise);
+
+      // Navigate A then B while A is still in flight.
+      const pendingA = fetchWizardSteps('stale-a');
+      const pendingB = fetchWizardSteps('stale-b');
+
+      // The newer request (B) resolves first and owns the store.
+      b.resolve(okResponse(stepsB));
+      await pendingB;
+      expect(currentSteps()).toEqual(stepsB);
+
+      // The older request (A) resolves later and must not overwrite B's steps.
+      a.resolve(okResponse(stepsA));
+      await pendingA;
+      expect(currentSteps()).toEqual(stepsB);
     });
   });
 });
