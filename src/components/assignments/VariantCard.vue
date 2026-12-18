@@ -69,16 +69,26 @@
           <p v-if="hasControls && assignedToChildren" class="m-0 flex align-items-center">
             <span class="font-semibold text-sm">Ages: </span>
             <span class="text-sm ml-1">{{ formattedAges }}</span>
-            <PvButton
-              class="variant-card__age-edit"
-              variant="link"
-              data-cy="button-edit-variant"
-              aria-label="Edit ages"
-              v-tooltip.top="getTooltip('Edit ages', { showDelay: 0 })"
-              @click="openAgeEditor"
+            <span
+              v-tooltip.top="
+                getTooltip(
+                  lockAgeEdit ? 'To unlock task specific conditions, remove assignment conditions' : 'Edit ages',
+                  { showDelay: 0 },
+                )
+              "
             >
-              <i class="pi pi-pencil"></i>
-            </PvButton>
+              <PvButton
+                class="variant-card__age-edit"
+                :class="{ 'pointer-events-none': lockAgeEdit }"
+                variant="link"
+                data-cy="button-edit-variant"
+                aria-label="Edit ages"
+                :disabled="lockAgeEdit"
+                @click="openAgeEditor"
+              >
+                <i class="pi pi-pencil"></i>
+              </PvButton>
+            </span>
           </p>
           <p v-if="hasControls && assignedToChildren" class="variant-card__optional m-0 flex align-items-center gap-1">
             <span class="font-semibold text-sm">Task Optional</span>
@@ -178,6 +188,7 @@ export interface VariantObject {
 interface Props {
   variant: VariantObject;
   hasControls?: boolean;
+  lockAgeEdit?: boolean;
   updateVariant: (id: string, conditions: ConditionsStructure) => void;
   preExistingAssessmentInfo?: PreExistingAssessmentInfo[];
 }
@@ -200,6 +211,7 @@ const BACKUP_IMAGE = '/LEVANTE/Levante_Logo.png';
 // +-----------------+
 const props = withDefaults(defineProps<Props>(), {
   hasControls: false,
+  lockAgeEdit: false,
   preExistingAssessmentInfo: () => [],
 });
 
@@ -219,6 +231,7 @@ const visible = ref<boolean>(false);
 const ageEditor = ref<{ open: () => void } | null>(null);
 
 function openAgeEditor(): void {
+  if (props.lockAgeEdit) return;
   ageEditor.value?.open();
 }
 

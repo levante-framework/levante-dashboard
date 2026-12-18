@@ -370,9 +370,22 @@ describe('VariantCard.vue', () => {
       expect(wrapper.text()).toContain('All');
       const agesLine = wrapper.findAll('p').find((line) => line.text().includes('Ages:'));
       expect(agesLine?.find('[data-cy="button-edit-variant"]').exists()).toBe(true);
+      expect(agesLine?.find('[data-cy="button-edit-variant"]').attributes('disabled')).toBeUndefined();
       expect(wrapper.text()).toContain('Task Optional');
       expect(wrapper.find('[data-cy="card-optional-for-all"]').exists()).toBe(true);
       expect(wrapper.findComponent(PvToggleSwitch).props('modelValue')).toBe(false);
+      wrapper.unmount();
+    });
+
+    it('disables the age edit when assignment conditions are set', () => {
+      const mockVariant = createMockVariant(findLanguage('en-US'));
+      const wrapper = mount(VariantCard, {
+        ...mountOptions,
+        props: { ...mountOptions.props, variant: mockVariant, hasControls: true, lockAgeEdit: true },
+      });
+
+      const pencil = wrapper.find('[data-cy="button-edit-variant"]');
+      expect(pencil.attributes('disabled')).toBeDefined();
       wrapper.unmount();
     });
 

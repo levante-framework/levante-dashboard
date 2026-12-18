@@ -848,6 +848,31 @@ describe('optional-for-all toggle', () => {
     wrapper.unmount();
   });
 
+  it('clears a saved age when the assignment conditions are removed and the dialog opens again', async () => {
+    const wrapper = mount(EditVariantDialog, {
+      ...mountOptions,
+      props: {
+        assessment: createAssessment({
+          assigned: { op: 'AND', conditions: [{ field: 'ageMonths', op: 'GREATER_THAN', value: 60 }] },
+        }),
+        updateVariant: vi.fn(),
+        preExistingAssessmentInfo: [],
+        assignmentLevel: true,
+      },
+    });
+
+    await openDialog(wrapper);
+    expect(wrapper.text()).toContain('Age is');
+
+    await wrapper.setProps({
+      assessment: createAssessment({}),
+    });
+    await openDialog(wrapper);
+
+    expect(wrapper.text()).not.toContain('Age is');
+    wrapper.unmount();
+  });
+
   it('drops leftover optional rows when reopened as optional for all', async () => {
     const updateVariant = vi.fn();
     const wrapper = mount(EditVariantDialog, {
