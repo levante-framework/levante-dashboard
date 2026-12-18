@@ -1025,8 +1025,8 @@ describe('wizard steps', () => {
 
       const inFlight = fetchWizardSteps('fresh-tour');
 
-      // Cleared synchronously, so a consumer reacting to wizardSteps can't
-      // auto-start a stale tour.
+      // Cleared synchronously, so a consumer can't auto-start a stale tour
+      // before this resolves.
       expect(currentSteps()).toEqual([]);
 
       pending.resolve(okResponse(steps));
@@ -1051,8 +1051,7 @@ describe('wizard steps', () => {
       await pendingB;
       expect(currentSteps()).toEqual(stepsB);
 
-      // The older request (A) resolves later: it must not overwrite the
-      // current page's steps.
+      // The older request (A) resolves later and must not overwrite B's steps.
       a.resolve(okResponse(stepsA));
       await pendingA;
       expect(currentSteps()).toEqual(stepsB);

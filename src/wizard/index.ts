@@ -10,10 +10,9 @@ const welcomeTarget = '[data-wizard="home-admin"]';
 const editAssignmentTarget = '[data-wizard="edit-assignment"]';
 const remoteCache = new Map<string, Array<DriveStep>>();
 
-// Navigations share a single wizardSteps store, and requests can resolve out
-// of order. Each fetchWizardSteps call claims the next id; only the latest may
-// write the store, so a slower earlier response can still fill the
-// (route-keyed) cache but never clobber the current page's steps.
+// Requests can resolve out of order; only the latest may write the shared
+// wizardSteps store, so a slower earlier response can still fill the
+// (route-keyed) cache but never clobber the current page.
 let latestWizardRequestId = 0;
 
 const tourDismissedValue = 'true';
@@ -305,45 +304,36 @@ export const clearWizardSteps = () => {
 export const fetchWizardSteps = async (wizard: string) => {
   if (!wizard.trim().length) return null;
 
-  // Claim this request's id up front; writes below are skipped once a newer
-  // request supersedes it.
   const requestId = ++latestWizardRequestId;
   const isStale = () => requestId !== latestWizardRequestId;
 
   const levanteStore = useLevanteStore();
   const { setWizardSteps } = levanteStore;
 
-  // This navigation owns the store now: drop the previous route's steps (which
-  // also persist across reloads) up front so a consumer that reacts to
-  // wizardSteps — e.g. the Home auto-start — can't start a tour with another
-  // page's steps while this request is in flight. A cache hit repopulates
-  // synchronously just below, so cached routes don't flicker.
+  // Drop the previous route's steps up front so a consumer (e.g. the Home
+  // auto-start) can't start a tour with stale steps while this request is in
+  // flight; a cache hit repopulates synchronously below.
   setWizardSteps([]);
 
   const filename = wizard.replace(/\.json$/, '');
   const cached = remoteCache.get(filename);
   if (cached) {
-    // Resolved synchronously before any await, so this request is always the
-    // latest here.
     setWizardSteps(cached);
     return cached;
   }
 
   const url = `${LEVANTE_TRANSLATIONS}/wizards/${filename}.json`;
 
-  // A definitive "no wizard for this route" (missing file or malformed JSON):
-  // cache it so repeat navigations don't re-fetch. Caching is route-keyed and
-  // always safe; only the store write is gated on this still being the latest
-  // request.
+  // Definitive miss: cache it so repeat navigations don't re-fetch. The cache
+  // is route-keyed and safe to write even when this request is stale; only the
+  // store write is gated.
   const cacheMiss = () => {
     remoteCache.set(filename, []);
     if (!isStale()) clearWizardSteps();
     return null;
   };
 
-  // A transient failure (network error, 5xx, 429, …): leave the cache
-  // untouched so a later navigation retries, and only clear the store if this
-  // is still the latest request.
+  // Transient failure: leave the cache untouched so a later navigation retries.
   const transientFailure = () => {
     if (!isStale()) clearWizardSteps();
     return null;
@@ -353,15 +343,13 @@ export const fetchWizardSteps = async (wizard: string) => {
   try {
     response = await fetch(url);
   } catch (error) {
-    // Network failure: log for triage and retry on a later navigation.
     logger.capture('Failed to fetch wizard steps', { error });
     return transientFailure();
   }
 
   if (!response.ok) {
-    // Only a missing file (404/410) is a stable miss worth caching; other HTTP
-    // errors may be temporary, so treat them as transient and retry rather
-    // than caching an empty result.
+    // Only a missing file (404/410) is a stable miss; other statuses may be
+    // temporary, so retry.
     const isMissing = response.status === 404 || response.status === 410;
     return isMissing ? cacheMiss() : transientFailure();
   }
@@ -370,9 +358,8 @@ export const fetchWizardSteps = async (wizard: string) => {
   try {
     data = await response.json();
   } catch (error) {
-    // A SyntaxError means the file is present but not valid JSON — a stable
-    // miss worth caching. Any other rejection (e.g. the connection dropping
-    // mid-body) is transient, so retry instead.
+    // Invalid JSON (SyntaxError) is a stable miss; a body-read drop (any other
+    // error) is transient.
     return error instanceof SyntaxError ? cacheMiss() : transientFailure();
   }
   if (!data || typeof data !== 'object') return cacheMiss();

@@ -411,9 +411,9 @@ const numOfGroups = computed(() => schools.value.length + classes.value.length +
 const getParentSchoolName = (schoolId: string): string =>
   schools.value.find((school) => school.id === schoolId)?.name ?? '';
 
-// Wizard steps load without blocking navigation, so they may arrive before or
-// after the overview loads. Gate auto-start on both so it fires whichever
-// resolves last.
+// Steps load without blocking navigation, so they may arrive before or after
+// the overview loads. Gate auto-start on both so it fires whichever resolves
+// last.
 const wizardReady = computed(() => !isLoading.value && (wizardSteps.value?.length ?? 0) > 0);
 
 watch(
