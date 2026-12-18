@@ -106,6 +106,34 @@ describe('assignmentLevelConditions', () => {
     ).toEqual(age);
   });
 
+  it('treats reordered, numeric-string, and legacy year rules as the same age', () => {
+    const shared = {
+      assigned: {
+        op: 'AND' as const,
+        conditions: [
+          { field: 'ageMonths', op: 'GREATER_THAN_OR_EQUAL', value: 60 },
+          { field: 'ageMonths', op: 'LESS_THAN', value: 72 },
+        ],
+      },
+    };
+
+    expect(
+      sharedAgeAndOptional([
+        child('Stories', {
+          assigned: {
+            conditions: [
+              { field: 'ageMonths', op: 'LESS_THAN', value: '72' },
+              { field: 'ageMonths', op: 'GREATER_THAN_OR_EQUAL', value: 60 },
+            ],
+          },
+        }),
+        child('Math', {
+          assigned: { conditions: [{ field: 'age', op: 'EQUAL', value: 5 }] },
+        }),
+      ]),
+    ).toEqual(shared);
+  });
+
   it('returns nothing when the selected tasks do not share one age', () => {
     expect(
       sharedAgeAndOptional([
