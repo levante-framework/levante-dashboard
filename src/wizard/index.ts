@@ -331,12 +331,20 @@ export const fetchWizardSteps = async (wizard: string) => {
 
   const url = `${LEVANTE_TRANSLATIONS}/wizards/${filename}.json`;
 
-  // Cache a definitive "no wizard for this route" (missing file or malformed
-  // JSON) so repeat navigations don't re-fetch. Transient network errors stay
-  // uncached below so they can retry. Caching is route-keyed and always safe;
-  // only the store write is gated on this still being the latest request.
+  // A definitive "no wizard for this route" (missing file or malformed JSON):
+  // cache it so repeat navigations don't re-fetch. Caching is route-keyed and
+  // always safe; only the store write is gated on this still being the latest
+  // request.
   const cacheMiss = () => {
     remoteCache.set(filename, []);
+    if (!isStale()) clearWizardSteps();
+    return null;
+  };
+
+  // A transient failure (network error, 5xx, 429, …): leave the cache
+  // untouched so a later navigation retries, and only clear the store if this
+  // is still the latest request.
+  const transientFailure = () => {
     if (!isStale()) clearWizardSteps();
     return null;
   };
@@ -345,14 +353,18 @@ export const fetchWizardSteps = async (wizard: string) => {
   try {
     response = await fetch(url);
   } catch (error) {
-    // Only network failures reach here: they may be transient, so stay
-    // uncached and log for triage.
+    // Network failure: log for triage and retry on a later navigation.
     logger.capture('Failed to fetch wizard steps', { error });
-    if (!isStale()) clearWizardSteps();
-    return null;
+    return transientFailure();
   }
 
-  if (!response.ok) return cacheMiss();
+  if (!response.ok) {
+    // Only a missing file (404/410) is a stable miss worth caching; other HTTP
+    // errors may be temporary, so treat them as transient and retry rather
+    // than caching an empty result.
+    const isMissing = response.status === 404 || response.status === 410;
+    return isMissing ? cacheMiss() : transientFailure();
+  }
 
   // A present-but-unparseable body (empty or malformed file) is a definitive
   // miss, not a transient failure, so cache it silently like a non-object

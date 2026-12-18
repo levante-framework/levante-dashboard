@@ -865,7 +865,7 @@ describe('wizard steps', () => {
     const steps: Array<DriveStep> = [{ element: '[data-wizard="home-admin"]', popover: { title: 'Welcome' } }];
 
     const okResponse = (data: unknown) => ({ ok: true, json: () => Promise.resolve(data) }) as Response;
-    const notOkResponse = () => ({ ok: false, json: () => Promise.resolve(null) }) as Response;
+    const notOkResponse = (status = 404) => ({ ok: false, status, json: () => Promise.resolve(null) }) as Response;
     const unparseableResponse = () =>
       ({ ok: true, json: () => Promise.reject(new SyntaxError('Unexpected end of JSON input')) }) as Response;
 
@@ -928,6 +928,23 @@ describe('wizard steps', () => {
 
       expect(fetchMock).toHaveBeenCalledOnce();
       expect(currentSteps()).toEqual([]);
+    });
+
+    it('does not cache a transient HTTP error, so a later navigation retries', async () => {
+      fetchMock.mockResolvedValueOnce(notOkResponse(503));
+
+      const first = await fetchWizardSteps('server-error-tour');
+
+      expect(first).toBeNull();
+      expect(currentSteps()).toEqual([]);
+      expect(fetchMock).toHaveBeenCalledOnce();
+
+      fetchMock.mockResolvedValueOnce(okResponse(steps));
+      const second = await fetchWizardSteps('server-error-tour');
+
+      expect(second).toEqual(steps);
+      expect(currentSteps()).toEqual(steps);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
     it('caches malformed wizard JSON as no steps', async () => {
