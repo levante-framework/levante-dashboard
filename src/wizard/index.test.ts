@@ -6,8 +6,11 @@ import { createPinia, setActivePinia } from 'pinia';
 import PrimeVue from 'primevue/config';
 import PvSelect from 'primevue/select';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LEVANTE_TRANSLATIONS } from '@/constants/bucket';
+import { logger } from '@/logger';
 import { useAuthStore } from '@/store/auth';
-import { registerWizardBeforeStart, registerWizardNextClick, runWizard } from './index';
+import { useLevanteStore } from '@/store/levante';
+import { fetchWizardSteps, registerWizardBeforeStart, registerWizardNextClick, runWizard } from './index';
 
 type OnNextClick = NonNullable<NonNullable<DriveStep['popover']>['onNextClick']>;
 type NextOpts = Parameters<OnNextClick>[2];
@@ -855,6 +858,98 @@ describe('wizard steps', () => {
       const other = createDriver();
       runWizard({ driver: other as unknown as Driver, steps: [previousStep] });
       expect(other.drive).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe('fetchWizardSteps', () => {
+    const steps: Array<DriveStep> = [{ element: '[data-wizard="home-admin"]', popover: { title: 'Welcome' } }];
+
+    const okResponse = (data: unknown) => ({ ok: true, json: () => Promise.resolve(data) }) as Response;
+    const notOkResponse = () => ({ ok: false, json: () => Promise.resolve(null) }) as Response;
+
+    // The remote cache is module-level and persists across tests, so each test uses its own name.
+    const currentSteps = () => useLevanteStore().wizardSteps;
+
+    let fetchMock: ReturnType<typeof vi.fn>;
+
+    beforeEach(() => {
+      fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('ignores an empty wizard name without fetching', async () => {
+      const result = await fetchWizardSteps('   ');
+
+      expect(result).toBeNull();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('stores fetched steps and serves repeat calls from cache', async () => {
+      fetchMock.mockResolvedValue(okResponse(steps));
+
+      const first = await fetchWizardSteps('home-success');
+
+      expect(first).toEqual(steps);
+      expect(currentSteps()).toEqual(steps);
+      expect(fetchMock).toHaveBeenCalledOnce();
+      expect(fetchMock).toHaveBeenCalledWith(`${LEVANTE_TRANSLATIONS}/wizards/home-success.json`);
+
+      await fetchWizardSteps('home-success');
+
+      expect(fetchMock).toHaveBeenCalledOnce();
+      expect(currentSteps()).toEqual(steps);
+    });
+
+    it('caches a missing wizard file so repeat navigations do not re-fetch', async () => {
+      fetchMock.mockResolvedValue(notOkResponse());
+
+      const first = await fetchWizardSteps('missing-tour');
+
+      expect(first).toBeNull();
+      expect(currentSteps()).toEqual([]);
+      expect(fetchMock).toHaveBeenCalledOnce();
+
+      await fetchWizardSteps('missing-tour');
+
+      expect(fetchMock).toHaveBeenCalledOnce();
+      expect(currentSteps()).toEqual([]);
+    });
+
+    it('caches malformed wizard JSON as no steps', async () => {
+      fetchMock.mockResolvedValue(okResponse('not an object'));
+
+      await fetchWizardSteps('malformed-tour');
+
+      expect(currentSteps()).toEqual([]);
+      expect(fetchMock).toHaveBeenCalledOnce();
+
+      await fetchWizardSteps('malformed-tour');
+
+      expect(fetchMock).toHaveBeenCalledOnce();
+    });
+
+    it('does not cache a network error, so a later navigation retries', async () => {
+      const captureSpy = vi.spyOn(logger, 'capture').mockImplementation(() => {});
+      fetchMock.mockRejectedValueOnce(new Error('network down'));
+
+      const first = await fetchWizardSteps('flaky-tour');
+
+      expect(first).toBeNull();
+      expect(currentSteps()).toEqual([]);
+      expect(captureSpy).toHaveBeenCalledOnce();
+
+      fetchMock.mockResolvedValueOnce(okResponse(steps));
+      const second = await fetchWizardSteps('flaky-tour');
+
+      expect(second).toEqual(steps);
+      expect(currentSteps()).toEqual(steps);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+
+      captureSpy.mockRestore();
     });
   });
 });

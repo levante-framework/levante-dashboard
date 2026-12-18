@@ -310,18 +310,21 @@ export const fetchWizardSteps = async (wizard: string) => {
 
   const url = `${LEVANTE_TRANSLATIONS}/wizards/${filename}.json`;
 
+  // Cache a definitive "no wizard for this route" (missing file or malformed
+  // JSON) so repeat navigations don't re-fetch. Transient network errors stay
+  // uncached below so they can retry.
+  const cacheMiss = () => {
+    remoteCache.set(filename, []);
+    clearWizardSteps();
+    return null;
+  };
+
   try {
     const response = await fetch(url);
-    if (!response.ok) {
-      clearWizardSteps();
-      return null;
-    }
+    if (!response.ok) return cacheMiss();
 
     const data = await response.json();
-    if (!data || typeof data !== 'object') {
-      clearWizardSteps();
-      return null;
-    }
+    if (!data || typeof data !== 'object') return cacheMiss();
 
     setWizardSteps(data as Array<DriveStep>);
     remoteCache.set(filename, data as Array<DriveStep>);
