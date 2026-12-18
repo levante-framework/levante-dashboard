@@ -5,6 +5,25 @@
         Select Tasks <span class="required-asterisk text-red-500 ml-1">*</span>
       </div>
     </template>
+    <div class="flex align-items-center gap-2 mb-3">
+      <PvButton
+        label="Assignment conditions"
+        size="small"
+        outlined
+        data-cy="button-assignment-conditions"
+        @click="openAssignmentConditions"
+      />
+      <PvButton
+        v-if="assignmentConditions"
+        icon="pi pi-times"
+        rounded
+        text
+        severity="secondary"
+        aria-label="Remove assignment conditions"
+        data-cy="button-clear-assignment-conditions"
+        @click="clearAssignmentConditions"
+      />
+    </div>
     <div class="w-full flex flex-column lg:flex-row gap-3">
       <div class="w-full lg:w-6">
         <PvSelect
@@ -153,6 +172,7 @@
                 <VariantCard
                   :variant="element"
                   has-controls
+                  :lock-age-edit="assignmentConditions !== null"
                   :update-variant="updateVariant"
                   :pre-existing-assessment-info="preExistingAssessmentInfo"
                   @remove="removeCard"
@@ -167,6 +187,13 @@
     </div>
 
     <PvConfirmDialog group="task-picker" :draggable="false" />
+    <EditVariantDialog
+      ref="assignmentEditor"
+      :assessment="assignmentAssessment"
+      :update-variant="applyAssignmentConditions"
+      :assignment-level="true"
+      :show-trigger="false"
+    />
   </PvPanel>
 </template>
 
@@ -189,12 +216,21 @@ import { useConfirm } from 'primevue/useconfirm';
 import { useToast } from 'primevue/usetoast';
 import { computed, nextTick, ref, watch } from 'vue';
 import { VueDraggableNext } from 'vue-draggable-next';
-import { type PreExistingAssessmentInfo } from '@/components/assignments/EditVariantDialog.vue';
+import {
+  ageAndOptionalSnapshot,
+  hasAgeOrOptional,
+  sharedAgeAndOptional,
+  tasksWithAgeOrOptional,
+  withAssignmentConditions,
+  withoutAgeAndOptional,
+} from '@/components/assignments/assignmentLevelConditions';
+import EditVariantDialog, { type PreExistingAssessmentInfo } from '@/components/assignments/EditVariantDialog.vue';
 import VariantCard, { type VariantObject } from '@/components/assignments/VariantCard.vue';
 import { resolveVariantDisplayName } from '@/helpers';
 import { getFallbackUserTypeForTask } from '@/helpers/userType';
 import { useAuthStore } from '@/store/auth';
 import { languageOptions } from '@/translations/i18n';
+import type { ConditionsStructure } from '@/types/assignmentConditions';
 
 // +-------+
 // | Types |
@@ -278,6 +314,14 @@ const searchTerm = ref('');
 const selectedLanguage = ref<{ name: string; value: string } | null>(null);
 const selectedTasksScrollPanelRef = ref<HTMLElement | null>(null);
 const selectedVariants = ref<VariantObject[]>([]);
+const assignmentConditions = ref<ConditionsStructure | null>(null);
+const assignmentEditor = ref<{ open: () => void } | null>(null);
+
+const assignmentAssessment = computed(() => ({
+  id: 'assignment-level-conditions',
+  task: { id: 'assignment-level-conditions', name: 'Assignment' },
+  variant: { conditions: assignmentConditions.value ?? sharedAgeAndOptional(selectedVariants.value) ?? {} },
+}));
 
 // +----------+
 // | Computed |
@@ -508,6 +552,62 @@ const removeCard = (variant: VariantObject): void => {
   });
 };
 
+const placeSelectedVariant = (variant: VariantObject): VariantObject => {
+  const withUserType = addUserDefaultCondition(variant);
+  if (!assignmentConditions.value) return withUserType;
+  return withAssignmentConditions(withUserType, assignmentConditions.value);
+};
+
+const openAssignmentConditions = (): void => {
+  const taskNames =
+    assignmentConditions.value || sharedAgeAndOptional(selectedVariants.value)
+      ? []
+      : tasksWithAgeOrOptional(selectedVariants.value);
+  if (taskNames.length === 0) {
+    assignmentEditor.value?.open();
+    return;
+  }
+
+  confirm.require({
+    group: 'task-picker',
+    header: 'Replace task conditions?',
+    message: assignmentConditionWarning(taskNames),
+    acceptLabel: 'Continue',
+    rejectLabel: 'Cancel',
+    rejectProps: {
+      label: 'Cancel',
+      severity: 'secondary',
+      outlined: true,
+    },
+    accept: () => {
+      assignmentEditor.value?.open();
+    },
+  });
+};
+
+const assignmentConditionWarning = (taskNames: string[]): string =>
+  [
+    `You have task specific conditions set for ${taskNames.join(', ')} in this assignment.`,
+    'Setting assignment-level conditions will remove these task-specific conditions,',
+    'and replace them with whatever you set at the assignment level. Do you wish to continue?',
+  ].join(' ');
+
+const applyAssignmentConditions = (_variantId: string, conditions: ConditionsStructure): void => {
+  const snapshot = ageAndOptionalSnapshot(conditions);
+  if (!hasAgeOrOptional(snapshot)) {
+    clearAssignmentConditions();
+    return;
+  }
+
+  assignmentConditions.value = snapshot;
+  selectedVariants.value = selectedVariants.value.map((variant) => withAssignmentConditions(variant, snapshot));
+};
+
+const clearAssignmentConditions = (): void => {
+  assignmentConditions.value = null;
+  selectedVariants.value = selectedVariants.value.map((variant) => withoutAgeAndOptional(variant));
+};
+
 const addUserDefaultCondition = (variant: VariantObject): VariantObject => {
   const defaultedVariant = _cloneDeep(variant);
   const conditions: Record<string, unknown> = {};
@@ -549,7 +649,7 @@ const replaceDeregisteredVariant = (existingIndex: number, variant: VariantObjec
       outlined: true,
     },
     accept: () => {
-      selectedVariants.value.splice(existingIndex, 1, addUserDefaultCondition(variant));
+      selectedVariants.value.splice(existingIndex, 1, placeSelectedVariant(variant));
     },
   });
 };
@@ -588,7 +688,7 @@ const handleCardAdd = (card: DragEvent): void => {
     // the edit dialog) persists the assessment with no assigned userType and the task
     // is given to every user in the group.
     const newVariant = selectedVariants.value[droppedIndex];
-    if (newVariant) selectedVariants.value.splice(droppedIndex, 1, addUserDefaultCondition(newVariant));
+    if (newVariant) selectedVariants.value.splice(droppedIndex, 1, placeSelectedVariant(newVariant));
     return;
   }
 
@@ -615,7 +715,7 @@ const selectCard = (variant: VariantObject): void => {
   );
 
   if (existingIndex === -1) {
-    selectedVariants.value.push(addUserDefaultCondition(variant));
+    selectedVariants.value.push(placeSelectedVariant(variant));
     return;
   }
 
@@ -647,6 +747,7 @@ watch(
   () => props.inputVariants,
   (newVariants) => {
     if (!newVariants) return;
+    if (newVariants.length === 0) assignmentConditions.value = null;
     selectedVariants.value = _cloneDeep(newVariants).map((variant) => {
       const preExistingInfo = props.preExistingAssessmentInfo.find((info) => info?.variantId === variant?.id);
       if (!preExistingInfo) return variant;

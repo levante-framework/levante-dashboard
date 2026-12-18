@@ -370,9 +370,39 @@ describe('VariantCard.vue', () => {
       expect(wrapper.text()).toContain('All');
       const agesLine = wrapper.findAll('p').find((line) => line.text().includes('Ages:'));
       expect(agesLine?.find('[data-cy="button-edit-variant"]').exists()).toBe(true);
+      expect(agesLine?.find('[data-cy="button-edit-variant"]').attributes('disabled')).toBeUndefined();
       expect(wrapper.text()).toContain('Task Optional');
       expect(wrapper.find('[data-cy="card-optional-for-all"]').exists()).toBe(true);
       expect(wrapper.findComponent(PvToggleSwitch).props('modelValue')).toBe(false);
+      wrapper.unmount();
+    });
+
+    it('disables the age edit when assignment conditions are set', () => {
+      const mockVariant = createMockVariant(findLanguage('en-US'));
+      const wrapper = mount(VariantCard, {
+        ...mountOptions,
+        props: { ...mountOptions.props, variant: mockVariant, hasControls: true, lockAgeEdit: true },
+      });
+
+      const pencil = wrapper.find('[data-cy="button-edit-variant"]');
+      expect(pencil.attributes('disabled')).toBeDefined();
+      expect(wrapper.find('[data-cy="card-optional-for-all"]').exists()).toBe(true);
+      wrapper.unmount();
+    });
+
+    it('says set by assignment when assignment conditions include optional age rules', () => {
+      const mockVariant = createMockVariant(findLanguage('en-US'));
+      mockVariant.variant.conditions = {
+        assigned: { op: 'AND', conditions: [{ field: 'userType', op: 'EQUAL', value: 'student' }] },
+        optional: { op: 'AND', conditions: [{ field: 'ageMonths', op: 'GREATER_THAN', value: 36 }] },
+      };
+      const wrapper = mount(VariantCard, {
+        ...mountOptions,
+        props: { ...mountOptions.props, variant: mockVariant, hasControls: true, lockAgeEdit: true },
+      });
+
+      expect(wrapper.find('[data-cy="card-optional-for-all"]').exists()).toBe(false);
+      expect(wrapper.find('[data-cy="card-optional-custom"]').text()).toBe('set by assignment');
       wrapper.unmount();
     });
 

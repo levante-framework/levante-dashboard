@@ -12,12 +12,15 @@
     v-model:visible="isVisible"
     :draggable="false"
     modal
-    header="Edit Age Conditions"
+    :header="assignmentLevel ? 'Edit Assignment Conditions' : 'Edit Age Conditions'"
     :close-on-escape="false"
     :style="{ width: '65vw' }"
     :breakpoints="{ '1199px': '85vw', '575px': '95vw' }"
   >
-    <div class="flex w-full align-items-center justify-content-around">
+    <p v-if="assignmentLevel" class="text-sm text-gray-600 mt-0 mb-3">
+      These conditions apply to every selected task.
+    </p>
+    <div v-else class="flex w-full align-items-center justify-content-around">
       <div class="flex flex-column w-full my-3 gap-2">
         <div>
           <div class="text-sm font-light uppercase text-gray-400">Task Name</div>
@@ -268,6 +271,7 @@ interface Props {
   updateVariant: (id: string, conditions: ConditionsStructure) => void;
   preExistingAssessmentInfo?: PreExistingAssessmentInfo[];
   showTrigger?: boolean;
+  assignmentLevel?: boolean;
 }
 
 // +-------+
@@ -276,6 +280,7 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
   preExistingAssessmentInfo: () => [],
   showTrigger: true,
+  assignmentLevel: false,
 });
 
 // +----------------+
@@ -285,7 +290,7 @@ const isVisible = ref<boolean>(false);
 
 function open(): void {
   getAllConditions(props.assessment.task.id ?? '');
-  seedDefaultUserTypeConditions();
+  if (!props.assignmentLevel) seedDefaultUserTypeConditions();
   isVisible.value = true;
 }
 
@@ -489,7 +494,10 @@ function legacyAgeInMonths(condition: Condition): Condition[] {
 }
 
 function setAssignedConditions(existingAssignedConditions: Condition[] | undefined): void {
-  if (!existingAssignedConditions) return;
+  if (!existingAssignedConditions) {
+    if (props.assignmentLevel) assignedConditions.value = [];
+    return;
+  }
   assignedConditions.value = _cloneDeep(existingAssignedConditions).flatMap(legacyAgeInMonths);
 }
 
@@ -531,7 +539,7 @@ const handleReset = (): void => {
   optionalConditions.value = [];
 
   getAllConditions(props.assessment.task.id ?? '');
-  seedDefaultUserTypeConditions();
+  if (!props.assignmentLevel) seedDefaultUserTypeConditions();
 };
 
 function hasDuplicateUserTypeConditions(conditions: Condition[]): boolean {
@@ -643,7 +651,7 @@ const handleSave = (): void => {
 // +-----------------+
 onMounted((): void => {
   getAllConditions(props.assessment.task.id ?? '');
-  seedDefaultUserTypeConditions();
+  if (!props.assignmentLevel) seedDefaultUserTypeConditions();
 });
 </script>
 

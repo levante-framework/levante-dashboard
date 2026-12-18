@@ -30,7 +30,10 @@ vi.mock('primevue/useconfirm', () => ({
 vi.mock('@/components/assignments/EditVariantDialog.vue', () => ({
   default: {
     name: 'EditVariantDialog',
-    props: ['assessment', 'updateVariant', 'preExistingAssessmentInfo'],
+    props: ['assessment', 'updateVariant', 'preExistingAssessmentInfo', 'assignmentLevel', 'showTrigger'],
+    methods: {
+      open() {},
+    },
     template: '<div data-testid="edit-variant-dialog"></div>',
   },
 }));
@@ -923,6 +926,206 @@ describe('TaskPicker', () => {
       await nextTick();
 
       expect(selectedNames(wrapper)).toEqual(['Current vocab']);
+      expect(emittedVariants(wrapper)[0]?.variant.conditions).toEqual(assignedTo('student'));
+    });
+  });
+
+  describe('assignment conditions', () => {
+    it('warns, writes the age onto every selected task, then clears it', async () => {
+      const stories = createVariant({
+        id: 'stories',
+        taskId: 'stories',
+        taskName: 'Stories',
+        displayName: 'Stories',
+        conditions: {
+          assigned: {
+            op: 'AND',
+            conditions: [
+              { field: 'userType', op: 'EQUAL', value: 'student' },
+              { field: 'ageMonths', op: 'LESS_THAN', value: 48 },
+            ],
+          },
+        },
+      });
+      const math = createVariant({
+        id: 'math',
+        taskId: 'math',
+        taskName: 'Math',
+        displayName: 'Math',
+        conditions: assignedTo('student'),
+      });
+      const wrapper = mountPicker({ inputVariants: [stories, math] });
+
+      await wrapper.get('[data-cy="button-assignment-conditions"]').trigger('click');
+
+      expect(lastConfirm().message).toBe(
+        'You have task specific conditions set for Stories in this assignment. Setting assignment-level conditions will remove these task-specific conditions, and replace them with whatever you set at the assignment level. Do you wish to continue?',
+      );
+      lastConfirm().accept();
+      await nextTick();
+      const assignmentDialog = wrapper
+        .findAllComponents({ name: 'EditVariantDialog' })
+        .find((dialog) => dialog.props('assignmentLevel') === true);
+      if (!assignmentDialog) throw new Error('assignment dialog not found');
+      const saveAssignment = assignmentDialog.props('updateVariant') as (
+        id: string,
+        conditions: VariantObject['variant']['conditions'],
+      ) => void;
+      saveAssignment('assignment-level-conditions', {
+        assigned: { op: 'AND', conditions: [{ field: 'ageMonths', op: 'GREATER_THAN', value: 60 }] },
+      });
+      await nextTick();
+
+      const withAge = {
+        assigned: {
+          op: 'AND',
+          conditions: [
+            { field: 'userType', op: 'EQUAL', value: 'student' },
+            { field: 'ageMonths', op: 'GREATER_THAN', value: 60 },
+          ],
+        },
+      };
+      const saved = emittedVariants(wrapper);
+      expect(saved[0]?.variant.conditions).toEqual(withAge);
+      expect(saved[1]?.variant.conditions).toEqual(withAge);
+      expect(cardsIn(wrapper, true)[0]?.find('[data-cy="button-edit-variant"]').attributes('disabled')).toBeDefined();
+      expect(cardsIn(wrapper, true)[0]?.find('[data-cy="card-optional-for-all"]').exists()).toBe(true);
+
+      confirmRequire.mockClear();
+      await wrapper.get('[data-cy="button-assignment-conditions"]').trigger('click');
+      expect(confirmRequire).not.toHaveBeenCalled();
+
+      await wrapper.get('[data-cy="button-clear-assignment-conditions"]').trigger('click');
+      await nextTick();
+
+      const cleared = emittedVariants(wrapper);
+      expect(cleared[0]?.variant.conditions).toEqual(assignedTo('student'));
+      expect(cleared[1]?.variant.conditions).toEqual(assignedTo('student'));
+      expect(cardsIn(wrapper, true)[0]?.find('[data-cy="button-edit-variant"]').attributes('disabled')).toBeUndefined();
+    });
+
+    it('replaces the optional toggle when assignment conditions include an optional age', async () => {
+      const stories = createVariant({
+        id: 'stories',
+        taskId: 'stories',
+        taskName: 'Stories',
+        displayName: 'Stories',
+        conditions: assignedTo('student'),
+      });
+      const wrapper = mountPicker({ inputVariants: [stories] });
+
+      await wrapper.get('[data-cy="button-assignment-conditions"]').trigger('click');
+      const assignmentDialog = wrapper
+        .findAllComponents({ name: 'EditVariantDialog' })
+        .find((dialog) => dialog.props('assignmentLevel') === true);
+      if (!assignmentDialog) throw new Error('assignment dialog not found');
+      const saveAssignment = assignmentDialog.props('updateVariant') as (
+        id: string,
+        conditions: VariantObject['variant']['conditions'],
+      ) => void;
+      saveAssignment('assignment-level-conditions', {
+        assigned: { op: 'AND', conditions: [{ field: 'ageMonths', op: 'GREATER_THAN', value: 60 }] },
+        optional: { op: 'AND', conditions: [{ field: 'ageMonths', op: 'GREATER_THAN', value: 36 }] },
+      });
+      await nextTick();
+
+      const card = cardsIn(wrapper, true)[0];
+      expect(card?.find('[data-cy="card-optional-for-all"]').exists()).toBe(false);
+      expect(card?.find('[data-cy="card-optional-custom"]').text()).toBe('set by assignment');
+      expect(card?.find('[data-cy="button-edit-variant"]').attributes('disabled')).toBeDefined();
+    });
+
+    it('shows a saved shared age in the assignment editor and keeps it on save', async () => {
+      const savedAge = {
+        assigned: {
+          op: 'AND' as const,
+          conditions: [
+            { field: 'userType', op: 'EQUAL', value: 'student' },
+            { field: 'ageMonths', op: 'GREATER_THAN', value: 60 },
+          ],
+        },
+      };
+      const stories = createVariant({
+        id: 'stories',
+        taskId: 'stories',
+        taskName: 'Stories',
+        displayName: 'Stories',
+        conditions: savedAge,
+      });
+      const math = createVariant({
+        id: 'math',
+        taskId: 'math',
+        taskName: 'Math',
+        displayName: 'Math',
+        conditions: savedAge,
+      });
+      const wrapper = mountPicker({ inputVariants: [stories, math] });
+
+      await wrapper.get('[data-cy="button-assignment-conditions"]').trigger('click');
+
+      expect(confirmRequire).not.toHaveBeenCalled();
+      expect(wrapper.find('[data-cy="button-clear-assignment-conditions"]').exists()).toBe(false);
+      expect(cardsIn(wrapper, true)[0]?.find('[data-cy="button-edit-variant"]').attributes('disabled')).toBeUndefined();
+
+      const assignmentDialog = wrapper
+        .findAllComponents({ name: 'EditVariantDialog' })
+        .find((dialog) => dialog.props('assignmentLevel') === true);
+      if (!assignmentDialog) throw new Error('assignment dialog not found');
+      expect(assignmentDialog.props('assessment').variant.conditions).toEqual({
+        assigned: { op: 'AND', conditions: [{ field: 'ageMonths', op: 'GREATER_THAN', value: 60 }] },
+      });
+
+      const saveAssignment = assignmentDialog.props('updateVariant') as (
+        id: string,
+        conditions: VariantObject['variant']['conditions'],
+      ) => void;
+      saveAssignment('assignment-level-conditions', assignmentDialog.props('assessment').variant.conditions);
+      await nextTick();
+
+      const saved = emittedVariants(wrapper);
+      expect(saved[0]?.variant.conditions).toEqual(savedAge);
+      expect(saved[1]?.variant.conditions).toEqual(savedAge);
+    });
+
+    it('drops assignment conditions when the parent clears the selected tasks', async () => {
+      const stories = createVariant({
+        id: 'stories',
+        taskId: 'stories',
+        taskName: 'Stories',
+        displayName: 'Stories',
+        conditions: assignedTo('student'),
+      });
+      const math = createVariant({
+        id: 'math',
+        taskId: 'math',
+        taskName: 'Math',
+        displayName: 'Math',
+      });
+      const wrapper = mountPicker({
+        allVariants: catalog([stories, math]),
+        inputVariants: [stories],
+      });
+
+      await wrapper.get('[data-cy="button-assignment-conditions"]').trigger('click');
+      const assignmentDialog = wrapper
+        .findAllComponents({ name: 'EditVariantDialog' })
+        .find((dialog) => dialog.props('assignmentLevel') === true);
+      if (!assignmentDialog) throw new Error('assignment dialog not found');
+      const saveAssignment = assignmentDialog.props('updateVariant') as (
+        id: string,
+        conditions: VariantObject['variant']['conditions'],
+      ) => void;
+      saveAssignment('assignment-level-conditions', {
+        assigned: { op: 'AND', conditions: [{ field: 'ageMonths', op: 'GREATER_THAN', value: 60 }] },
+      });
+      await nextTick();
+      expect(wrapper.find('[data-cy="button-clear-assignment-conditions"]').exists()).toBe(true);
+
+      await wrapper.setProps({ inputVariants: [] });
+      await nextTick();
+
+      expect(wrapper.find('[data-cy="button-clear-assignment-conditions"]').exists()).toBe(false);
+      await addVariant(wrapper, 'Math');
       expect(emittedVariants(wrapper)[0]?.variant.conditions).toEqual(assignedTo('student'));
     });
   });
