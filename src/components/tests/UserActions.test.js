@@ -5,9 +5,10 @@ import PvButton from 'primevue/button';
 import PrimeVue from 'primevue/config';
 import PvSelect from 'primevue/select';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ref } from 'vue';
+import { nextTick, ref } from 'vue';
 import { createI18n } from 'vue-i18n';
 import UserActions from '@/components/UserActions.vue';
+import { useLevanteStore } from '@/store/levante';
 
 vi.mock('@/composables/queries/useUserClaimsQuery', () => ({
   default: vi.fn(() => ({
@@ -57,5 +58,27 @@ describe('UserActions', () => {
     helpSelect.vm.$emit('change', { value: 'reportAnIssue' });
 
     expect(windowOpenSpy).toHaveBeenCalledWith('https://levante-support.freshdesk.com/support/tickets/new', '_blank');
+  });
+
+  const mountUserActions = () =>
+    mount(UserActions, {
+      global: {
+        plugins: [VueQuery.VueQueryPlugin, PrimeVue, i18n],
+        components: { PvButton, PvSelect },
+      },
+    });
+
+  it('hides the wizard button when there are no wizard steps', () => {
+    const wrapper = mountUserActions();
+
+    expect(wrapper.find('[data-wizard="wizard-button"]').exists()).toBe(false);
+  });
+
+  it('shows the wizard button when wizard steps are present', async () => {
+    const wrapper = mountUserActions();
+    useLevanteStore().setWizardSteps([{ element: '[data-wizard="home-admin"]', popover: { title: 'Welcome' } }]);
+    await nextTick();
+
+    expect(wrapper.find('[data-wizard="wizard-button"]').exists()).toBe(true);
   });
 });
