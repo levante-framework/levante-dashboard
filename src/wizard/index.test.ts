@@ -118,7 +118,6 @@ describe('wizard steps', () => {
     setActivePinia(createPinia());
     localStorage.clear();
     document.body.replaceChildren();
-    vi.stubEnv('VITE_FIREBASE_PROJECT', 'DEV');
   });
 
   afterEach(() => {
@@ -811,12 +810,11 @@ describe('wizard steps', () => {
       expect(driveCallsDuringHandler).toBe(0);
     });
 
-    it('does not run handlers when the wizard will not start', () => {
-      vi.stubEnv('VITE_FIREBASE_PROJECT', 'PROD');
+    it('does not run handlers when there are no steps', () => {
       const handler = vi.fn();
       cleanups.push(registerWizardBeforeStart(handler));
       const driver = createDriver();
-      run(driver, [previousStep]);
+      runWizard({ driver: driver as unknown as Driver, force: true });
 
       expect(handler).not.toHaveBeenCalled();
       expect(driver.drive).not.toHaveBeenCalled();
