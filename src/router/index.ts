@@ -404,10 +404,12 @@ router.beforeEach(async (to: RouteLocationNormalized, _from: RouteLocationNormal
     return next({ name: 'Home' });
   }
 
-  // Fire-and-forget so navigation isn't blocked on the fetch; it handles its
-  // own errors (never rejects) and writes to the reactive store, so consumers
-  // update once it resolves.
-  void fetchWizardSteps(String(to.name));
+  // Load the destination's wizard steps, but only for named routes: a route
+  // name may be a symbol or undefined, which would fetch a bogus
+  // `undefined.json`. Fire-and-forget so navigation isn't blocked;
+  // fetchWizardSteps handles its own errors (never rejects) and writes to the
+  // reactive store, so consumers update once it resolves.
+  if (typeof to.name === 'string') void fetchWizardSteps(to.name);
 
   return next();
 });
