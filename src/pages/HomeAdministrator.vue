@@ -310,11 +310,14 @@ import { useGetSiteOverviewQuery } from '@/composables/queries/useGetSiteOvervie
 import { ORG_TYPES } from '@/constants/orgTypes';
 import { ROLES } from '@/constants/roles';
 import { useAuthStore } from '@/store/auth';
+import { useLevanteStore } from '@/store/levante';
 import { runWizard } from '@/wizard';
 
 const authStore = useAuthStore();
 const { currentSite, userData } = storeToRefs(authStore);
 const { isUserSuperAdmin } = authStore;
+const levanteStore = useLevanteStore();
+const { wizardSteps } = storeToRefs(levanteStore);
 
 const authReady = computed(() => authStore.isFirekitInit());
 const isSiteSelected = computed(() => !!currentSite.value && currentSite.value !== 'any');
@@ -408,10 +411,15 @@ const numOfGroups = computed(() => schools.value.length + classes.value.length +
 const getParentSchoolName = (schoolId: string): string =>
   schools.value.find((school) => school.id === schoolId)?.name ?? '';
 
+// Wizard steps load without blocking navigation, so they may arrive before or
+// after the overview loads. Gate auto-start on both so it fires whichever
+// resolves last.
+const wizardReady = computed(() => !isLoading.value && (wizardSteps.value?.length ?? 0) > 0);
+
 watch(
-  [isLoading],
-  async ([newIsLoading]) => {
-    if (newIsLoading || isUserSuperAdmin()) return;
+  wizardReady,
+  async (ready) => {
+    if (!ready || isUserSuperAdmin()) return;
     await nextTick();
     runWizard();
   },
