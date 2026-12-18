@@ -971,5 +971,36 @@ describe('wizard steps', () => {
 
       captureSpy.mockRestore();
     });
+
+    it('ignores a stale response that resolves after a newer request', async () => {
+      const deferred = <T>() => {
+        let resolve!: (value: T) => void;
+        const promise = new Promise<T>((r) => {
+          resolve = r;
+        });
+        return { promise, resolve };
+      };
+
+      const stepsA: Array<DriveStep> = [{ element: '[data-wizard="a"]', popover: { title: 'A' } }];
+      const stepsB: Array<DriveStep> = [{ element: '[data-wizard="b"]', popover: { title: 'B' } }];
+      const a = deferred<Response>();
+      const b = deferred<Response>();
+      fetchMock.mockReturnValueOnce(a.promise).mockReturnValueOnce(b.promise);
+
+      // Navigate A then B while A is still in flight.
+      const pendingA = fetchWizardSteps('stale-a');
+      const pendingB = fetchWizardSteps('stale-b');
+
+      // The newer request (B) resolves first and owns the store.
+      b.resolve(okResponse(stepsB));
+      await pendingB;
+      expect(currentSteps()).toEqual(stepsB);
+
+      // The older request (A) resolves later: it must not overwrite the
+      // current page's steps.
+      a.resolve(okResponse(stepsA));
+      await pendingA;
+      expect(currentSteps()).toEqual(stepsB);
+    });
   });
 });

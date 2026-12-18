@@ -10,6 +10,12 @@ const welcomeTarget = '[data-wizard="home-admin"]';
 const editAssignmentTarget = '[data-wizard="edit-assignment"]';
 const remoteCache = new Map<string, Array<DriveStep>>();
 
+// Navigations share a single wizardSteps store, and requests can resolve out
+// of order. Each fetchWizardSteps call claims the next id; only the latest may
+// write the store, so a slower earlier response can still fill the
+// (route-keyed) cache but never clobber the current page's steps.
+let latestWizardRequestId = 0;
+
 const tourDismissedValue = 'true';
 const tourDismissedKey = (userId: string) => `levanteTourDismissed:${userId}`;
 
@@ -299,11 +305,18 @@ export const clearWizardSteps = () => {
 export const fetchWizardSteps = async (wizard: string) => {
   if (!wizard.trim().length) return null;
 
+  // Claim this request's id up front; writes below are skipped once a newer
+  // request supersedes it.
+  const requestId = ++latestWizardRequestId;
+  const isStale = () => requestId !== latestWizardRequestId;
+
   const levanteStore = useLevanteStore();
   const { setWizardSteps } = levanteStore;
   const filename = wizard.replace(/\.json$/, '');
   const cached = remoteCache.get(filename);
   if (cached) {
+    // Resolved synchronously before any await, so this request is always the
+    // latest here.
     setWizardSteps(cached);
     return cached;
   }
@@ -312,10 +325,11 @@ export const fetchWizardSteps = async (wizard: string) => {
 
   // Cache a definitive "no wizard for this route" (missing file or malformed
   // JSON) so repeat navigations don't re-fetch. Transient network errors stay
-  // uncached below so they can retry.
+  // uncached below so they can retry. Caching is route-keyed and always safe;
+  // only the store write is gated on this still being the latest request.
   const cacheMiss = () => {
     remoteCache.set(filename, []);
-    clearWizardSteps();
+    if (!isStale()) clearWizardSteps();
     return null;
   };
 
@@ -326,7 +340,7 @@ export const fetchWizardSteps = async (wizard: string) => {
     // Only network failures reach here: they may be transient, so stay
     // uncached and log for triage.
     logger.capture('Failed to fetch wizard steps', { error });
-    clearWizardSteps();
+    if (!isStale()) clearWizardSteps();
     return null;
   }
 
@@ -343,8 +357,9 @@ export const fetchWizardSteps = async (wizard: string) => {
   }
   if (!data || typeof data !== 'object') return cacheMiss();
 
-  setWizardSteps(data as Array<DriveStep>);
-  remoteCache.set(filename, data as Array<DriveStep>);
+  const steps = data as Array<DriveStep>;
+  remoteCache.set(filename, steps);
+  if (!isStale()) setWizardSteps(steps);
 
   return data;
 };
