@@ -110,9 +110,7 @@ const router = useRouter();
 const { mutate: logout } = useLogoutMutation();
 const feedbackButton = ref<HTMLButtonElement | null>(null);
 
-const shouldDisplayWizardBtn = computed(
-  () => (import.meta.env.VITE_FIREBASE_PROJECT ?? 'PROD').toUpperCase() === 'DEV' && wizardSteps.value?.length,
-);
+const shouldDisplayWizardBtn = computed(() => Boolean(wizardSteps.value?.length));
 
 const props = defineProps<Props>();
 

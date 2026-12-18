@@ -404,9 +404,7 @@ router.beforeEach(async (to: RouteLocationNormalized, _from: RouteLocationNormal
     return next({ name: 'Home' });
   }
 
-  if ((import.meta.env.VITE_FIREBASE_PROJECT ?? 'PROD').toUpperCase() === 'DEV') {
-    await fetchWizardSteps(String(to.name));
-  }
+  await fetchWizardSteps(String(to.name));
 
   return next();
 });
