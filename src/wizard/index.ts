@@ -397,8 +397,6 @@ interface RunWizardOptions {
 }
 
 export const runWizard = ({ config = {}, driver = driverjs(), force = false, steps = [] }: RunWizardOptions = {}) => {
-  if ((import.meta.env.VITE_FIREBASE_PROJECT ?? 'PROD').toUpperCase() !== 'DEV') return;
-
   const levanteStore = useLevanteStore();
   const { wizardSteps } = storeToRefs(levanteStore);
   const userId = useAuthStore().getUid();
