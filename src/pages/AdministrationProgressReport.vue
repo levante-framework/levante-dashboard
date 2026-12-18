@@ -196,6 +196,7 @@ import { useAdministrationSyncStatus } from '@/composables/useAdministrationSync
 import { isLevante } from '@/constants';
 import { administrationsRepository } from '@/firebase/repositories/AdministrationsRepository';
 import { normalizeToLowercase } from '@/helpers';
+import { deriveNextCsvFilename, sanitizeCsvFilename } from '@/helpers/csv';
 import { setBarChartData, setBarChartOptions } from '@/helpers/plotting';
 import { exportCsv } from '@/helpers/query/utils';
 import { taskDisplayNames } from '@/helpers/reports';
@@ -409,6 +410,7 @@ const appendTaskProgressColumns = (row, tasks = []) => {
 
 const buildProgressExportRow = (user, tasks = []) => {
   const tableRow = {
+    Assignment: assignmentDisplayName.value,
     UID: _get(user, 'userId') ?? '',
     'User Login': _get(user, 'username') ?? '',
     'User Type': _startCase(normalizeUserTypeForDisplay(_get(user, 'userType') ?? '')),
@@ -466,16 +468,22 @@ const resetFilters = () => {
   filterGrades.value = [];
 };
 
+const progressExportFilename = (scope) => {
+  const administrationTitle = administration.value?.name ?? 'progress';
+  const base = `progress-report-${_kebabCase(administrationTitle)}`;
+  const filename = scope === 'selected' ? `${base}-selected` : base;
+
+  return deriveNextCsvFilename(sanitizeCsvFilename(filename), { timestamp: new Date() });
+};
+
 const exportSelected = (selectedRows) => {
   const computedExportData = buildExportData(selectedRows);
-  exportCsv(computedExportData, 'progress-selected.csv');
+  exportCsv(computedExportData, progressExportFilename('selected'));
 };
 
 const exportAll = async () => {
   const computedExportData = buildExportData(computedProgressData.value);
-  const administrationTitle = administration.value?.name ?? 'progress';
-  const formattedFileName = `progress-report-${_kebabCase(administrationTitle)}.csv`;
-  exportCsv(computedExportData, formattedFileName);
+  exportCsv(computedExportData, progressExportFilename('all'));
 };
 
 const progressReportColumns = computed(() => {

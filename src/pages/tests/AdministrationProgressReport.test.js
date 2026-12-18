@@ -478,6 +478,7 @@ describe('AdministrationProgressReport.vue', () => {
         {
           'Math Public Started at': new Date('2024-01-11T00:00:00.000Z').toLocaleString(),
           'Math Public Completed at': '--',
+          Assignment: 'Winter Progress Assignment',
           UID: 'student-1',
           'User Login': 'alice@example.com',
           'User Type': 'Student',
@@ -487,6 +488,7 @@ describe('AdministrationProgressReport.vue', () => {
         {
           'Math Public Started at': '--',
           'Math Public Completed at': '--',
+          Assignment: 'Winter Progress Assignment',
           UID: 'student-2',
           'User Login': 'bob@example.com',
           'User Type': 'Student',
@@ -496,6 +498,7 @@ describe('AdministrationProgressReport.vue', () => {
         {
           'Math Public Started at': new Date('2024-01-08T00:00:00.000Z').toLocaleString(),
           'Math Public Completed at': new Date('2024-01-09T00:00:00.000Z').toLocaleString(),
+          Assignment: 'Winter Progress Assignment',
           UID: 'teacher-1',
           'User Login': 'teacher@example.com',
           'User Type': 'Teacher',
@@ -503,7 +506,7 @@ describe('AdministrationProgressReport.vue', () => {
           'Vocabulary Public Completed at': '--',
         },
       ],
-      'progress-report-winter-progress-assignment.csv',
+      expect.stringMatching(/^progress-report-winter-progress-assignment__\d{8}-\d{4}\.csv$/),
     );
     expect(mockExportCsv).toHaveBeenNthCalledWith(
       2,
@@ -511,6 +514,7 @@ describe('AdministrationProgressReport.vue', () => {
         {
           'Math Public Started at': new Date('2024-01-11T00:00:00.000Z').toLocaleString(),
           'Math Public Completed at': '--',
+          Assignment: 'Winter Progress Assignment',
           UID: 'student-1',
           'User Login': 'alice@example.com',
           'User Type': 'Student',
@@ -518,7 +522,7 @@ describe('AdministrationProgressReport.vue', () => {
           'Vocabulary Public Completed at': new Date('2024-01-12T00:00:00.000Z').toLocaleString(),
         },
       ],
-      'progress-selected.csv',
+      expect.stringMatching(/^progress-report-winter-progress-assignment-selected__\d{8}-\d{4}\.csv$/),
     );
   });
 
