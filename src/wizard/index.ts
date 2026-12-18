@@ -366,14 +366,14 @@ export const fetchWizardSteps = async (wizard: string) => {
     return isMissing ? cacheMiss() : transientFailure();
   }
 
-  // A present-but-unparseable body (empty or malformed file) is a definitive
-  // miss, not a transient failure, so cache it silently like a non-object
-  // payload rather than re-fetching every navigation.
   let data: unknown;
   try {
     data = await response.json();
-  } catch {
-    return cacheMiss();
+  } catch (error) {
+    // A SyntaxError means the file is present but not valid JSON — a stable
+    // miss worth caching. Any other rejection (e.g. the connection dropping
+    // mid-body) is transient, so retry instead.
+    return error instanceof SyntaxError ? cacheMiss() : transientFailure();
   }
   if (!data || typeof data !== 'object') return cacheMiss();
 

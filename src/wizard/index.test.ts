@@ -868,6 +868,8 @@ describe('wizard steps', () => {
     const notOkResponse = (status = 404) => ({ ok: false, status, json: () => Promise.resolve(null) }) as Response;
     const unparseableResponse = () =>
       ({ ok: true, json: () => Promise.reject(new SyntaxError('Unexpected end of JSON input')) }) as Response;
+    const bodyReadErrorResponse = () =>
+      ({ ok: true, json: () => Promise.reject(new TypeError('network error')) }) as Response;
 
     // The remote cache is module-level and persists across tests, so each test
     // uses its own name.
@@ -976,6 +978,23 @@ describe('wizard steps', () => {
       expect(fetchMock).toHaveBeenCalledOnce();
 
       captureSpy.mockRestore();
+    });
+
+    it('does not cache a dropped-connection body read, so a later navigation retries', async () => {
+      fetchMock.mockResolvedValueOnce(bodyReadErrorResponse());
+
+      const first = await fetchWizardSteps('body-drop-tour');
+
+      expect(first).toBeNull();
+      expect(currentSteps()).toEqual([]);
+      expect(fetchMock).toHaveBeenCalledOnce();
+
+      fetchMock.mockResolvedValueOnce(okResponse(steps));
+      const second = await fetchWizardSteps('body-drop-tour');
+
+      expect(second).toEqual(steps);
+      expect(currentSteps()).toEqual(steps);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
     it('does not cache a network error, so a later navigation retries', async () => {
