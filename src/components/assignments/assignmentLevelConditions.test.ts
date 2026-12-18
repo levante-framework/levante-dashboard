@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   type hasAgeOrOptional,
+  sharedAgeAndOptional,
   tasksWithAgeOrOptional,
   withAssignmentConditions,
   withoutAgeAndOptional,
@@ -74,6 +75,50 @@ describe('assignmentLevelConditions', () => {
       optional: true,
     });
     expect(tasksWithAgeOrOptional([child('Stories', { optional: true })])).toEqual(['Stories']);
+  });
+
+  it('returns one age when every selected task has that same age', () => {
+    const age = {
+      assigned: { op: 'AND' as const, conditions: [{ field: 'ageMonths', op: 'GREATER_THAN', value: 60 }] },
+    };
+
+    expect(
+      sharedAgeAndOptional([
+        child('Stories', {
+          assigned: {
+            op: 'AND',
+            conditions: [
+              { field: 'userType', op: 'EQUAL', value: 'student' },
+              { field: 'ageMonths', op: 'GREATER_THAN', value: 60 },
+            ],
+          },
+        }),
+        child('Math', {
+          assigned: {
+            op: 'OR',
+            conditions: [
+              { field: 'userType', op: 'EQUAL', value: 'teacher' },
+              { field: 'ageMonths', op: 'GREATER_THAN', value: 60 },
+            ],
+          },
+        }),
+      ]),
+    ).toEqual(age);
+  });
+
+  it('returns nothing when the selected tasks do not share one age', () => {
+    expect(
+      sharedAgeAndOptional([
+        child('Stories', { assigned: { conditions: [{ field: 'ageMonths', op: 'GREATER_THAN', value: 60 }] } }),
+        child('Math', { assigned: { conditions: [{ field: 'ageMonths', op: 'GREATER_THAN', value: 48 }] } }),
+      ]),
+    ).toBeNull();
+    expect(
+      sharedAgeAndOptional([
+        child('Stories', { assigned: { conditions: [{ field: 'ageMonths', op: 'GREATER_THAN', value: 60 }] } }),
+        child('Math', { assigned: { conditions: [{ field: 'userType', op: 'EQUAL', value: 'student' }] } }),
+      ]),
+    ).toBeNull();
   });
 
   it('lists tasks that already have an age or optionality condition', () => {

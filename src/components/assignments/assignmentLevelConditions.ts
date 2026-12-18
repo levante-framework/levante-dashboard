@@ -1,4 +1,5 @@
 import _cloneDeep from 'lodash/cloneDeep';
+import _isEqual from 'lodash/isEqual';
 import type { Condition, ConditionsStructure } from '@/types/assignmentConditions';
 
 function isAgeField(field: string): boolean {
@@ -27,6 +28,16 @@ export function ageAndOptionalSnapshot(conditions?: ConditionsStructure): Condit
 export function hasAgeOrOptional(conditions?: ConditionsStructure): boolean {
   const snapshot = ageAndOptionalSnapshot(conditions);
   return snapshot.assigned !== undefined || snapshot.optional !== undefined;
+}
+
+export function sharedAgeAndOptional<T extends { variant: { conditions?: ConditionsStructure } }>(
+  variants: T[],
+): ConditionsStructure | null {
+  const snapshots = variants.map((variant) => ageAndOptionalSnapshot(variant.variant.conditions));
+  const first = snapshots[0];
+  if (!first || !hasAgeOrOptional(first)) return null;
+  if (!snapshots.every((snapshot) => _isEqual(snapshot, first))) return null;
+  return first;
 }
 
 export function tasksWithAgeOrOptional<

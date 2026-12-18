@@ -1002,5 +1002,99 @@ describe('TaskPicker', () => {
       expect(cleared[1]?.variant.conditions).toEqual(assignedTo('student'));
       expect(cardsIn(wrapper, true)[0]?.find('[data-cy="button-edit-variant"]').attributes('disabled')).toBeUndefined();
     });
+
+    it('shows a saved shared age in the assignment editor and keeps it on save', async () => {
+      const savedAge = {
+        assigned: {
+          op: 'AND' as const,
+          conditions: [
+            { field: 'userType', op: 'EQUAL', value: 'student' },
+            { field: 'ageMonths', op: 'GREATER_THAN', value: 60 },
+          ],
+        },
+      };
+      const stories = createVariant({
+        id: 'stories',
+        taskId: 'stories',
+        taskName: 'Stories',
+        displayName: 'Stories',
+        conditions: savedAge,
+      });
+      const math = createVariant({
+        id: 'math',
+        taskId: 'math',
+        taskName: 'Math',
+        displayName: 'Math',
+        conditions: savedAge,
+      });
+      const wrapper = mountPicker({ inputVariants: [stories, math] });
+
+      await wrapper.get('[data-cy="button-assignment-conditions"]').trigger('click');
+
+      expect(confirmRequire).not.toHaveBeenCalled();
+      expect(wrapper.find('[data-cy="button-clear-assignment-conditions"]').exists()).toBe(false);
+      expect(cardsIn(wrapper, true)[0]?.find('[data-cy="button-edit-variant"]').attributes('disabled')).toBeUndefined();
+
+      const assignmentDialog = wrapper
+        .findAllComponents({ name: 'EditVariantDialog' })
+        .find((dialog) => dialog.props('assignmentLevel') === true);
+      if (!assignmentDialog) throw new Error('assignment dialog not found');
+      expect(assignmentDialog.props('assessment').variant.conditions).toEqual({
+        assigned: { op: 'AND', conditions: [{ field: 'ageMonths', op: 'GREATER_THAN', value: 60 }] },
+      });
+
+      const saveAssignment = assignmentDialog.props('updateVariant') as (
+        id: string,
+        conditions: VariantObject['variant']['conditions'],
+      ) => void;
+      saveAssignment('assignment-level-conditions', assignmentDialog.props('assessment').variant.conditions);
+      await nextTick();
+
+      const saved = emittedVariants(wrapper);
+      expect(saved[0]?.variant.conditions).toEqual(savedAge);
+      expect(saved[1]?.variant.conditions).toEqual(savedAge);
+    });
+
+    it('drops assignment conditions when the parent clears the selected tasks', async () => {
+      const stories = createVariant({
+        id: 'stories',
+        taskId: 'stories',
+        taskName: 'Stories',
+        displayName: 'Stories',
+        conditions: assignedTo('student'),
+      });
+      const math = createVariant({
+        id: 'math',
+        taskId: 'math',
+        taskName: 'Math',
+        displayName: 'Math',
+      });
+      const wrapper = mountPicker({
+        allVariants: catalog([stories, math]),
+        inputVariants: [stories],
+      });
+
+      await wrapper.get('[data-cy="button-assignment-conditions"]').trigger('click');
+      const assignmentDialog = wrapper
+        .findAllComponents({ name: 'EditVariantDialog' })
+        .find((dialog) => dialog.props('assignmentLevel') === true);
+      if (!assignmentDialog) throw new Error('assignment dialog not found');
+      const saveAssignment = assignmentDialog.props('updateVariant') as (
+        id: string,
+        conditions: VariantObject['variant']['conditions'],
+      ) => void;
+      saveAssignment('assignment-level-conditions', {
+        assigned: { op: 'AND', conditions: [{ field: 'ageMonths', op: 'GREATER_THAN', value: 60 }] },
+      });
+      await nextTick();
+      expect(wrapper.find('[data-cy="button-clear-assignment-conditions"]').exists()).toBe(true);
+
+      await wrapper.setProps({ inputVariants: [] });
+      await nextTick();
+
+      expect(wrapper.find('[data-cy="button-clear-assignment-conditions"]').exists()).toBe(false);
+      await addVariant(wrapper, 'Math');
+      expect(emittedVariants(wrapper)[0]?.variant.conditions).toEqual(assignedTo('student'));
+    });
   });
 });

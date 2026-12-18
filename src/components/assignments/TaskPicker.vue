@@ -219,6 +219,7 @@ import { VueDraggableNext } from 'vue-draggable-next';
 import {
   ageAndOptionalSnapshot,
   hasAgeOrOptional,
+  sharedAgeAndOptional,
   tasksWithAgeOrOptional,
   withAssignmentConditions,
   withoutAgeAndOptional,
@@ -319,7 +320,7 @@ const assignmentEditor = ref<{ open: () => void } | null>(null);
 const assignmentAssessment = computed(() => ({
   id: 'assignment-level-conditions',
   task: { id: 'assignment-level-conditions', name: 'Assignment' },
-  variant: { conditions: assignmentConditions.value ?? {} },
+  variant: { conditions: assignmentConditions.value ?? sharedAgeAndOptional(selectedVariants.value) ?? {} },
 }));
 
 // +----------+
@@ -558,7 +559,10 @@ const placeSelectedVariant = (variant: VariantObject): VariantObject => {
 };
 
 const openAssignmentConditions = (): void => {
-  const taskNames = assignmentConditions.value ? [] : tasksWithAgeOrOptional(selectedVariants.value);
+  const taskNames =
+    assignmentConditions.value || sharedAgeAndOptional(selectedVariants.value)
+      ? []
+      : tasksWithAgeOrOptional(selectedVariants.value);
   if (taskNames.length === 0) {
     assignmentEditor.value?.open();
     return;
@@ -743,6 +747,7 @@ watch(
   () => props.inputVariants,
   (newVariants) => {
     if (!newVariants) return;
+    if (newVariants.length === 0) assignmentConditions.value = null;
     selectedVariants.value = _cloneDeep(newVariants).map((variant) => {
       const preExistingInfo = props.preExistingAssessmentInfo.find((info) => info?.variantId === variant?.id);
       if (!preExistingInfo) return variant;
