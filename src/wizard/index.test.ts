@@ -869,8 +869,17 @@ describe('wizard steps', () => {
     const unparseableResponse = () =>
       ({ ok: true, json: () => Promise.reject(new SyntaxError('Unexpected end of JSON input')) }) as Response;
 
-    // The remote cache is module-level and persists across tests, so each test uses its own name.
+    // The remote cache is module-level and persists across tests, so each test
+    // uses its own name.
     const currentSteps = () => useLevanteStore().wizardSteps;
+
+    const deferred = <T>() => {
+      let resolve!: (value: T) => void;
+      const promise = new Promise<T>((r) => {
+        resolve = r;
+      });
+      return { promise, resolve };
+    };
 
     let fetchMock: ReturnType<typeof vi.fn>;
 
@@ -972,15 +981,25 @@ describe('wizard steps', () => {
       captureSpy.mockRestore();
     });
 
-    it('ignores a stale response that resolves after a newer request', async () => {
-      const deferred = <T>() => {
-        let resolve!: (value: T) => void;
-        const promise = new Promise<T>((r) => {
-          resolve = r;
-        });
-        return { promise, resolve };
-      };
+    it('clears the previous route steps up front, before the new route resolves', async () => {
+      useLevanteStore().setWizardSteps([{ element: '[data-wizard="old"]', popover: { title: 'Old' } }]);
 
+      const pending = deferred<Response>();
+      fetchMock.mockReturnValueOnce(pending.promise);
+
+      const inFlight = fetchWizardSteps('fresh-tour');
+
+      // Cleared synchronously, so a consumer reacting to wizardSteps can't
+      // auto-start a stale tour.
+      expect(currentSteps()).toEqual([]);
+
+      pending.resolve(okResponse(steps));
+      await inFlight;
+
+      expect(currentSteps()).toEqual(steps);
+    });
+
+    it('ignores a stale response that resolves after a newer request', async () => {
       const stepsA: Array<DriveStep> = [{ element: '[data-wizard="a"]', popover: { title: 'A' } }];
       const stepsB: Array<DriveStep> = [{ element: '[data-wizard="b"]', popover: { title: 'B' } }];
       const a = deferred<Response>();

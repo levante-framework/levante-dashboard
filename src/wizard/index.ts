@@ -312,6 +312,14 @@ export const fetchWizardSteps = async (wizard: string) => {
 
   const levanteStore = useLevanteStore();
   const { setWizardSteps } = levanteStore;
+
+  // This navigation owns the store now: drop the previous route's steps (which
+  // also persist across reloads) up front so a consumer that reacts to
+  // wizardSteps — e.g. the Home auto-start — can't start a tour with another
+  // page's steps while this request is in flight. A cache hit repopulates
+  // synchronously just below, so cached routes don't flicker.
+  setWizardSteps([]);
+
   const filename = wizard.replace(/\.json$/, '');
   const cached = remoteCache.get(filename);
   if (cached) {
