@@ -319,22 +319,34 @@ export const fetchWizardSteps = async (wizard: string) => {
     return null;
   };
 
+  let response: Response;
   try {
-    const response = await fetch(url);
-    if (!response.ok) return cacheMiss();
-
-    const data = await response.json();
-    if (!data || typeof data !== 'object') return cacheMiss();
-
-    setWizardSteps(data as Array<DriveStep>);
-    remoteCache.set(filename, data as Array<DriveStep>);
-
-    return data;
+    response = await fetch(url);
   } catch (error) {
+    // Only network failures reach here: they may be transient, so stay
+    // uncached and log for triage.
     logger.capture('Failed to fetch wizard steps', { error });
     clearWizardSteps();
     return null;
   }
+
+  if (!response.ok) return cacheMiss();
+
+  // A present-but-unparseable body (empty or malformed file) is a definitive
+  // miss, not a transient failure, so cache it silently like a non-object
+  // payload rather than re-fetching every navigation.
+  let data: unknown;
+  try {
+    data = await response.json();
+  } catch {
+    return cacheMiss();
+  }
+  if (!data || typeof data !== 'object') return cacheMiss();
+
+  setWizardSteps(data as Array<DriveStep>);
+  remoteCache.set(filename, data as Array<DriveStep>);
+
+  return data;
 };
 
 export const resolveWizardSteps = (...sources: Array<Array<DriveStep> | undefined>): Array<DriveStep> | undefined =>

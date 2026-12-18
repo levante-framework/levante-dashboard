@@ -866,6 +866,8 @@ describe('wizard steps', () => {
 
     const okResponse = (data: unknown) => ({ ok: true, json: () => Promise.resolve(data) }) as Response;
     const notOkResponse = () => ({ ok: false, json: () => Promise.resolve(null) }) as Response;
+    const unparseableResponse = () =>
+      ({ ok: true, json: () => Promise.reject(new SyntaxError('Unexpected end of JSON input')) }) as Response;
 
     // The remote cache is module-level and persists across tests, so each test uses its own name.
     const currentSteps = () => useLevanteStore().wizardSteps;
@@ -930,6 +932,24 @@ describe('wizard steps', () => {
       await fetchWizardSteps('malformed-tour');
 
       expect(fetchMock).toHaveBeenCalledOnce();
+    });
+
+    it('caches an empty or unparseable file as no steps, without logging', async () => {
+      const captureSpy = vi.spyOn(logger, 'capture').mockImplementation(() => {});
+      fetchMock.mockResolvedValue(unparseableResponse());
+
+      const first = await fetchWizardSteps('empty-tour');
+
+      expect(first).toBeNull();
+      expect(currentSteps()).toEqual([]);
+      expect(fetchMock).toHaveBeenCalledOnce();
+      expect(captureSpy).not.toHaveBeenCalled();
+
+      await fetchWizardSteps('empty-tour');
+
+      expect(fetchMock).toHaveBeenCalledOnce();
+
+      captureSpy.mockRestore();
     });
 
     it('does not cache a network error, so a later navigation retries', async () => {
