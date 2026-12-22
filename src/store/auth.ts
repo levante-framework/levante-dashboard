@@ -171,13 +171,7 @@ export const useAuthStore = defineStore(
 
     async function logInWithEmailAndPassword({ email, password }: LoginCredentials): Promise<void> {
       if (isFirekitInit()) {
-        return roarfirekit.value
-          ?.logInWithEmailAndPassword({ email, password })
-          .then(() => {})
-          .catch((error) => {
-            console.error(`Error logging in: ${error}`);
-            throw error;
-          });
+        return roarfirekit.value?.logInWithEmailAndPassword({ email, password }).then(() => {});
       }
     }
 

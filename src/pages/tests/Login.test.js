@@ -29,6 +29,7 @@ const utilsMocks = vi.hoisted(() => ({
 }));
 
 const emailLinkState = vi.hoisted(() => ({ rejectWith: null }));
+const passwordLoginState = vi.hoisted(() => ({ rejectWith: null }));
 
 const loggerErrors = vi.hoisted(() => []);
 const loggerUserMistakes = vi.hoisted(() => []);
@@ -94,6 +95,7 @@ vi.mock('@/store/auth', () => ({
     isUserSuperAdmin: () => false,
     logInWithEmailAndPassword: (args) => {
       captured.logInWithEmailAndPassword.push(args);
+      if (passwordLoginState.rejectWith) return Promise.reject(passwordLoginState.rejectWith);
       return Promise.resolve();
     },
     initiateLoginWithEmailLink: (args) => {
@@ -257,6 +259,7 @@ describe('Login.vue', () => {
     captured.toasts.length = 0;
     routeState.query = {};
     emailLinkState.rejectWith = null;
+    passwordLoginState.rejectWith = null;
     loggerErrors.length = 0;
     loggerUserMistakes.length = 0;
     authRefs.spinner.value = false;
@@ -354,6 +357,28 @@ describe('Login.vue', () => {
     await wrapper.find('form').trigger('submit.prevent');
     await flushPromises();
     expect(captured.logInWithEmailAndPassword).toHaveLength(0);
+  });
+
+  it('records a wrong password as a user mistake and skips Sentry', async () => {
+    const wrongPassword = new Error('Firebase: Error (auth/wrong-password).');
+    wrongPassword.code = 'auth/wrong-password';
+    passwordLoginState.rejectWith = wrongPassword;
+    wrapper = mountLogin();
+    await wrapper.find('[data-cy="input-username-email"]').setValue('user.name@example.com');
+    await wrapper.find('[data-cy="input-password"]').setValue('wrong-password');
+    await wrapper.find('form').trigger('submit.prevent');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Incorrect username/email or password');
+    expect(loggerErrors).toHaveLength(0);
+    expect(loggerUserMistakes).toEqual([
+      [
+        'login_incorrect_credentials',
+        {
+          component: 'Login',
+          authCode: 'auth/wrong-password',
+        },
+      ],
+    ]);
   });
 
   it('initiates email link login from the trouble logging in modal', async () => {

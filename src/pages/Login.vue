@@ -305,13 +305,23 @@ const authWithEmailOrUsername = async () => {
       redirectAfterLogin();
     })
     .catch((e) => {
-      const errorCodes = ['auth/invalid-email', 'auth/user-not-found', 'auth/wrong-password'];
+      const errorCodes = [
+        'auth/invalid-email',
+        'auth/user-not-found',
+        'auth/wrong-password',
+        'auth/invalid-credential',
+      ];
       if (errorCodes.includes(e.code)) {
         messages.value.push({
           id: e.code,
           severity: 'error',
           content: 'Incorrect username/email or password',
         });
+        logger.userMistake('login_incorrect_credentials', {
+          component: 'Login',
+          authCode: e.code,
+        });
+        return;
       }
       throw e;
     })
