@@ -134,6 +134,22 @@ describe('TaskLevante.vue', () => {
       wrapper.unmount();
     });
 
+    it.each([
+      ['egma-math', 'runs', true],
+      ['child-survey', 'surveyResponses', false],
+    ])('should start %s in %s with input tracking: %s', async (taskId, trialContainer, isTracked) => {
+      const startRun = vi.fn();
+      const appKit = { _taskInfo: { variantParams: {} }, startRun, writeTrial: vi.fn() };
+      startAssessment.mockResolvedValue(appKit);
+      selectedAssignmentRef.value = { id: 'assignment-1', assessments: [{ taskId }] };
+
+      const wrapper = await mountTaskLevante({ taskId });
+
+      expect(startAssessment).toHaveBeenCalledWith('assignment-1', taskId, expect.any(String), trialContainer);
+      expect(appKit.startRun !== startRun).toBe(isTracked);
+      wrapper.unmount();
+    });
+
     it('should not start a student task when birth month and year are missing', async () => {
       selectedAssignmentRef.value = {
         id: 'assignment-1',
