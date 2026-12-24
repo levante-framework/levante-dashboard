@@ -50,14 +50,14 @@ describe('trackRunInput trials', () => {
     expect(writeTrial).toHaveBeenCalledWith({ responseSource: expected, response: 'a' });
   });
 
-  it('keeps keyboard, and keeps button when a key activated it', async () => {
+  it('keeps keyboard, and saves keyboard when a key activated a button', async () => {
     const { recorder, writeTrial } = createRecorder();
     await recorder.startRun();
     pressPointer('mouse');
     await recorder.writeTrial({ responseSource: 'keyboard', response: 'left' });
     pressKey();
     await recorder.writeTrial({ responseSource: 'button', response: 'a' });
-    expect(writeTrial.mock.calls.map(([trial]) => trial.responseSource)).toEqual(['keyboard', 'button']);
+    expect(writeTrial.mock.calls.map(([trial]) => trial.responseSource)).toEqual(['keyboard', 'keyboard']);
   });
 
   it('uses the latest press', async () => {

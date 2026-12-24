@@ -38,10 +38,8 @@ export function addResponseSource(trial: RunData, press: PressType | undefined):
   const field = 'responseSource' in trial ? 'responseSource' : 'response_source';
   const source = trial[field];
 
-  // A key press can activate a focused button, so `button` is only refined by a pointer press.
-  if (source === 'button') return press && press !== 'keyboard' ? { ...trial, [field]: press } : trial;
-  if (!source && press && hasResponse(trial)) return { ...trial, [field]: press };
-  return trial;
+  const needsSource = source === 'button' || (!source && hasResponse(trial));
+  return press && needsSource ? { ...trial, [field]: press } : trial;
 }
 
 function getBrowser(userAgent: string) {
