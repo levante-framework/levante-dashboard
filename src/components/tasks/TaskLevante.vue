@@ -11,6 +11,7 @@ import useCompleteAssessmentMutation from '@/composables/mutations/useCompleteAs
 import useUserChildDataQuery from '@/composables/queries/useUserChildDataQuery';
 import { assignedTaskCompleted, assignmentIncludesTask, isUnassignedTaskError } from '@/helpers/assignedTask';
 import { startAssessmentWithRetry } from '@/helpers/startAssessmentWithRetry';
+import { trackRunInput } from '@/helpers/trackRunInput';
 import { logger } from '@/logger';
 import { useAssignmentsStore } from '@/store/assignments';
 import { useAuthStore } from '@/store/auth';
@@ -160,6 +161,7 @@ async function startTask(selectedAdmin) {
     );
 
     startAssessmentSucceeded = true;
+    if (trialContainer === 'runs') trackRunInput(appKit);
 
     const birthMonth = _get(userData.value, 'birthMonth');
     const birthYear = _get(userData.value, 'birthYear');
