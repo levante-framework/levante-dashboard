@@ -32,8 +32,8 @@
     "*": "biome check --write --no-errors-on-unmatched --files-ignore-unknown=true"
   },
   "dependencies": {
-    "@bdelab/roar-pa": "5.1.0",
-    "@bdelab/roar-sre": "3.0.2",
+    "@bdelab/roar-pa": "5.1.1",
+    "@bdelab/roar-sre": "3.1.1",
     "@bdelab/roar-swr": "1.17.5",
     "@bdelab/roar-utils": "^1.2.1",
     "@cospired/i18n-iso-languages": "^4.2.0",
